@@ -21,13 +21,15 @@
     .draw-card { border: 1px solid #ddd; border-radius: 8px; padding: 15px; margin-bottom: 14px; background: #fafafa; }
     .draw-card.active { border-left: 5px solid #16a34a; background: #f0fdf4; }
     .draw-card.inactive { border-left: 5px solid #9ca3af; }
-    .draw-card.completed { border-left: 5px solid #2563eb; background: #eff6ff; }
     label { display: block; font-size: 13px; font-weight: 600; margin-top: 8px; color: #374151; }
     input, select { width: 100%; padding: 8px; margin-top: 3px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
     .big-num { font-size: 26px; font-weight: bold; color: #16a34a; }
     .req-row { border-bottom: 1px solid #eee; padding: 10px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
     .called-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
     .called-pill { background: #16a34a; color: #fff; padding: 4px 10px; border-radius: 20px; font-weight: bold; font-size: 14px; }
+    .status-badge { padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+    .status-waiting { background: #fef3c7; color: #92400e; }
+    .status-live { background: #dcfce7; color: #166534; }
   </style>
 </head>
 <body>
@@ -56,7 +58,7 @@
           </select>
         </div>
         <div>
-          <label>Draw Time</label>
+          <label>Draw Time (Auto-start when reached)</label>
           <input id="drawTimeInput" type="datetime-local">
         </div>
         <div>
@@ -85,19 +87,20 @@
         </div>
       </div>
       <p style="font-size:13px; color:#666;">Ticket Target is fixed at <strong>300 tickets</strong> for all draws.</p>
-      <button class="primary" id="saveDrawBtn">Save / Activate Draw</button>
-      <button class="gray" id="resetDrawBtn">Reset Called Numbers</button>
+      <button class="primary" id="saveDrawBtn">Save / Activate Draw & Generate 300 Tickets</button>
+      <button class="gray" id="resetDrawBtn">Reset Called Numbers & First Pick</button>
       <span id="setupMsg" style="margin-left:10px; font-weight:bold;"></span>
     </div>
 
     <div class="card">
       <h3>3. Live Draw Control</h3>
+      <p style="font-size:13px;color:#555;">Draw starts automatically at <strong>drawTime</strong> once <strong>First Number</strong> is picked.</p>
       <div id="drawControls">Loading draws...</div>
     </div>
   </div>
 
   <script type="module">
-    import { auth, db, FIXED_SEQUENCE } from "./js/firebase-config.js";
+    import { auth, db, FIXED_SEQUENCE, generateTicketGrid } from "./js/firebase-config.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import {
       collection, onSnapshot, query, where, doc, getDoc, setDoc,
@@ -189,6 +192,17 @@
       const drawTimeVal = document.getElementById("drawTimeInput").value;
       const drawTimeTs = drawTimeVal ? new Date(drawTimeVal) : new Date();
 
+      // Generate 300 pre-defined tickets if not already present
+      let ticketPool = existing?.ticketPool;
+      if (!Array.isArray(ticketPool) || ticketPool.length !== 300) {
+        msg.style.color = "#2563eb";
+        msg.textContent = "Generating 300 tickets...";
+        ticketPool = [];
+        for (let i = 0; i < 300; i++) {
+          ticketPool.push(generateTicketGrid());
+        }
+      }
+
       const payload = {
         status: "active",
         drawTime: drawTimeTs,
@@ -202,21 +216,24 @@
         soldCount: existing?.soldCount ?? 0,
         calledNumbers: existing?.calledNumbers ?? [],
         currentNumberIndex: existing?.currentNumberIndex ?? -1,
+        firstNumberPicked: existing?.firstNumberPicked ?? false,
+        ticketPool: ticketPool,
         sequence: existing?.sequence?.length === 90 ? existing.sequence : FIXED_SEQUENCE
       };
 
       await setDoc(doc(db, "draws", slot), payload, { merge: true });
       msg.style.color = "#16a34a";
-      msg.textContent = `${slot} saved & activated!`;
+      msg.textContent = `${slot} saved, activated & 300 tickets ready!`;
     };
 
     document.getElementById("resetDrawBtn").onclick = async () => {
       const slot = document.getElementById("slotSelect").value;
       await updateDoc(doc(db, "draws", slot), {
         calledNumbers: [],
-        currentNumberIndex: -1
+        currentNumberIndex: -1,
+        firstNumberPicked: false
       });
-      alert(`${slot} called numbers reset.`);
+      alert(`${slot} called numbers & first pick reset.`);
     };
 
     function listenDrawControls() {
@@ -244,16 +261,26 @@
           const d = snap.data();
           card.className = `draw-card ${d.status || 'inactive'}`;
 
-          const idx = d.currentNumberIndex ?? -1;
           const called = d.calledNumbers || [];
           const seq = d.sequence || FIXED_SEQUENCE;
-          const nextNum = idx + 1 < seq.length ? seq[idx + 1] : null;
-
+          const picked = d.firstNumberPicked ?? false;
+          const drawTimeMs = d.drawTime?.toDate ? d.drawTime.toDate().getTime() : (d.drawTime ? new Date(d.drawTime).getTime() : 0);
+          const now = Date.now();
+          const timeReached = drawTimeMs > 0 && now >= drawTimeMs;
           const pills = called.slice(-15).map(n => `<span class="called-pill">${n}</span>`).join(" ");
+
+          let statusBadge = "";
+          if (d.status === "active" && picked && timeReached) {
+            statusBadge = `<span class="status-badge status-live">LIVE</span>`;
+          } else if (d.status === "active" && picked && !timeReached) {
+            statusBadge = `<span class="status-badge status-waiting">WAITING FOR TIME</span>`;
+          } else if (d.status === "active" && !picked) {
+            statusBadge = `<span class="status-badge status-waiting">PICK FIRST NUMBER</span>`;
+          }
 
           inner.innerHTML = `
             <p>
-              Status: <strong>${d.status}</strong> |
+              Status: <strong>${d.status}</strong> ${statusBadge} |
               Sold: <strong>${d.soldCount ?? 0}/300</strong> |
               Called: <strong>${called.length}/90</strong> |
               Price: <strong>${d.ticketPrice ?? 10}</strong> tokens
@@ -266,11 +293,13 @@
               Third Line ${d.prizeThirdLine || "-"} |
               Quick Five ${d.prizeQuickFive || "-"}
             </p>
+            <p>Draw Time: <strong>${drawTimeMs ? new Date(drawTimeMs).toLocaleString() : "-"}</strong></p>
+            <p>First Number Picked: <strong>${picked ? "YES (Draw will auto-run at Draw Time)" : "NO"}</strong></p>
             <p>Last Called: <span class="big-num">${called[called.length - 1] ?? "-"}</span></p>
             <div class="called-list">${pills || "<span style='color:#888'>None yet</span>"}</div>
 
             <div style="margin-top:10px;">
-              <label>Pick Starting Index (0–89) to pick first number:</label>
+              <label>Pick Starting Index (0–89) for First Number:</label>
               <div style="display:flex; gap:8px; align-items:center; margin-top:4px;">
                 <input id="startIdx-${slot}" type="number" min="0" max="89" value="0" style="width:90px;">
                 <button class="warning" id="pickFirst-${slot}">Pick First Number (${seq[0]})</button>
@@ -278,7 +307,6 @@
             </div>
 
             <div style="margin-top:10px;">
-              <button class="primary" id="nextBtn-${slot}">Call Next Number ${nextNum ? '(' + nextNum + ')' : '(Done)'}</button>
               <button class="gray" id="deactivate-${slot}">Deactivate Draw</button>
               <button class="approve" id="activate-${slot}">Activate Draw</button>
             </div>
@@ -296,23 +324,9 @@
             const firstNum = seq[startIndex];
             await updateDoc(doc(db, "draws", slot), {
               status: "active",
+              firstNumberPicked: true,
               currentNumberIndex: startIndex,
               calledNumbers: [firstNum]
-            });
-          };
-
-          document.getElementById(`nextBtn-${slot}`).onclick = async () => {
-            await runTransaction(db, async (tx) => {
-              const ref = doc(db, "draws", slot);
-              const s = await tx.get(ref);
-              const data = s.data();
-              const nextIdx = (data.currentNumberIndex ?? -1) + 1;
-              if (nextIdx >= seq.length) return alert("All 90 numbers have been called!");
-              const num = seq[nextIdx];
-              tx.update(ref, {
-                currentNumberIndex: nextIdx,
-                calledNumbers: [...(data.calledNumbers || []), num]
-              });
             });
           };
 
