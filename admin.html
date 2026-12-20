@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel - Tambola House</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1050px; margin: 20px auto; padding: 20px; background: #f8f9fa; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    nav a { margin-left: 12px; text-decoration: none; color: #333; font-weight: 500; }
+    .card { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    h2, h3 { margin-top: 0; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; margin: 4px; }
+    .primary { background: #2563eb; color: #fff; }
+    .primary:hover { background: #1d4ed8; }
+    .approve { background: #16a34a; color: #fff; }
+    .reject { background: #dc2626; color: #fff; }
+    .warning { background: #d97706; color: #fff; }
+    .gray { background: #6b7280; color: #fff; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .draw-card { border: 1px solid #ddd; border-radius: 8px; padding: 15px; margin-bottom: 14px; background: #fafafa; }
+    .draw-card.active { border-left: 5px solid #16a34a; background: #f0fdf4; }
+    .draw-card.inactive { border-left: 5px solid #9ca3af; }
+    .draw-card.completed { border-left: 5px solid #2563eb; background: #eff6ff; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-top: 8px; color: #374151; }
+    input, select { width: 100%; padding: 8px; margin-top: 3px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+    .big-num { font-size: 26px; font-weight: bold; color: #16a34a; }
+    .req-row { border-bottom: 1px solid #eee; padding: 10px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .called-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+    .called-pill { background: #16a34a; color: #fff; padding: 4px 10px; border-radius: 20px; font-weight: bold; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>🛠 Admin Panel — Tambola House</h2>
+    <nav><a href="index.html">← Home</a></nav>
+  </header>
+
+  <div id="loadingMsg">Checking admin permissions...</div>
+
+  <div id="adminContent" style="display:none;">
+    <!-- 1. TOKEN REQUESTS -->
+    <div class="card">
+      <h3>1. Pending Token Requests</h3>
+      <div id="requests">Loading...</div>
+    </div>
+
+    <!-- 2. DRAW MANAGEMENT -->
+    <div class="card">
+      <h3>2. Draw Setup (Max 3 Active Draws)</h3>
+      <div class="grid-2">
+        <div>
+          <label>Select Draw Slot</label>
+          <select id="slotSelect">
+            <option value="draw1">draw1</option>
+            <option value="draw2">draw2</option>
+            <option value="draw3">draw3</option>
+          </select>
+        </div>
+        <div>
+          <label>Draw Time</label>
+          <input id="drawTimeInput" type="datetime-local">
+        </div>
+        <div>
+          <label>Ticket Price (tokens)</label>
+          <input id="priceInput" type="number" value="10" min="1">
+        </div>
+        <div>
+          <label>1st Prize</label>
+          <input id="prize1Input" type="text" value="1000">
+        </div>
+        <div>
+          <label>2nd Prize</label>
+          <input id="prize2Input" type="text" value="500">
+        </div>
+        <div>
+          <label>3rd Prize</label>
+          <input id="prize3Input" type="text" value="200">
+        </div>
+      </div>
+      <p style="font-size:13px; color:#666;">Ticket Target is fixed at <strong>300 tickets</strong> for all draws.</p>
+      <button class="primary" id="saveDrawBtn">Save / Activate Draw</button>
+      <button class="gray" id="resetDrawBtn">Reset Called Numbers</button>
+      <span id="setupMsg" style="margin-left:10px; font-weight:bold;"></span>
+    </div>
+
+    <!-- 3. LIVE DRAW CONTROLS -->
+    <div class="card">
+      <h3>3. Live Draw Control</h3>
+      <div id="drawControls">Loading draws...</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { auth, db, FIXED_SEQUENCE } from "./js/firebase-config.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import {
+      collection, onSnapshot, query, where, doc, getDoc, setDoc,
+      updateDoc, runTransaction, serverTimestamp, deleteField
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    let currentAdmin = null;
+    let unsubDraws = [];
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) return window.location.href = "login.html";
+
+      const adminSnap = await getDoc(doc(db, "settings", "admin"));
+      const admins = adminSnap.data()?.adminUids || [];
+      const isAdmin = admins.includes(user.email) || admins.includes(user.uid);
+
+      if (!isAdmin) {
+        document.getElementById("loadingMsg").innerHTML =
+          `<p style="color:#dc2626;font-weight:bold;">Access Denied. Only admin can view this page.</p>
+           <p><a href="index.html">← Back to Home</a></p>`;
+        return;
+      }
+
+      currentAdmin = user;
+      document.getElementById("loadingMsg").style.display = "none";
+      document.getElementById("adminContent").style.display = "block";
+
+      loadRequests();
+      listenDrawControls();
+    });
+
+    // ---- 1. TOKEN REQUESTS ----
+    function loadRequests() {
+      const q = query(collection(db, "tokenRequests"), where("status", "==", "pending"));
+      onSnapshot(q, (snap) => {
+        const el = document.getElementById("requests");
+        if (snap.empty) return el.textContent = "No pending token requests.";
+
+        el.innerHTML = snap.docs.map(d => {
+          const r = d.data();
+          return `
+            <div class="req-row">
+              <div>
+                <strong>${r.email || r.uid}</strong> requested <strong>${r.amount}</strong> tokens
+                <div style="font-size:13px;color:#666;">Ref: ${r.transactionRef || "N/A"}</div>
+              </div>
+              <div>
+                <button class="approve" data-id="${d.id}" data-uid="${r.uid}" data-amount="${r.amount}">Approve</button>
+                <button class="reject" data-id="${d.id}">Reject</button>
+              </div>
+            </div>`;
+        }).join("");
+
+        el.querySelectorAll(".approve").forEach(btn => {
+          btn.onclick = async () => {
+            const { id, uid, amount } = btn.dataset;
+            try {
+              await runTransaction(db, async (tx) => {
+                const reqRef = doc(db, "tokenRequests", id);
+                const userRef = doc(db, "users", uid);
+                const reqSnap = await tx.get(reqRef);
+                const userSnap = await tx.get(userRef);
+                if (reqSnap.data().status !== "pending") throw new Error("Already processed");
+                const bal = userSnap.data()?.tokenBalance || 0;
+                tx.update(reqRef, { status: "approved", reviewedAt: serverTimestamp(), reviewedBy: currentAdmin.email });
+                tx.update(userRef, { tokenBalance: bal + Number(amount) });
+              });
+            } catch (e) { alert("Error approving: " + e.message); }
+          };
+        });
+
+        el.querySelectorAll(".reject").forEach(btn => {
+          btn.onclick = async () => {
+            const { id } = btn.dataset;
+            await updateDoc(doc(db, "tokenRequests", id), {
+              status: "rejected", reviewedAt: serverTimestamp(), reviewedBy: currentAdmin.email
+            });
+          };
+        });
+      });
+    }
+
+    // ---- 2. SAVE / ACTIVATE DRAW ----
+    document.getElementById("saveDrawBtn").onclick = async () => {
+      const slot = document.getElementById("slotSelect").value;
+      const msg = document.getElementById("setupMsg");
+
+      // Check active count (max 3)
+      const drawsSnap = await getDoc(doc(db, "draws", slot));
+      const existing = drawsSnap.exists() ? drawsSnap.data() : null;
+
+      const drawTimeVal = document.getElementById("drawTimeInput").value;
+      const drawTimeTs = drawTimeVal ? new Date(drawTimeVal) : new Date();
+
+      const payload = {
+        status: "active",
+        drawTime: drawTimeTs,
+        ticketPrice: Number(document.getElementById("priceInput").value) || 10,
+        prize1: document.getElementById("prize1Input").value || "1000",
+        prize2: document.getElementById("prize2Input").value || "500",
+        prize3: document.getElementById("prize3Input").value || "200",
+        ticketTarget: 300,
+        soldCount: existing?.soldCount ?? 0,
+        calledNumbers: existing?.calledNumbers ?? [],
+        currentNumberIndex: existing?.currentNumberIndex ?? -1,
+        sequence: existing?.sequence?.length === 90 ? existing.sequence : FIXED_SEQUENCE
+      };
+
+      await setDoc(doc(db, "draws", slot), payload, { merge: true });
+      msg.style.color = "#16a34a";
+      msg.textContent = `${slot} saved & activated!`;
+    };
+
+    document.getElementById("resetDrawBtn").onclick = async () => {
+      const slot = document.getElementById("slotSelect").value;
+      await updateDoc(doc(db, "draws", slot), {
+        calledNumbers: [],
+        currentNumberIndex: -1
+      });
+      alert(`${slot} called numbers reset.`);
+    };
+
+    // ---- 3. LIVE CONTROLS FOR DRAWS ----
+    function listenDrawControls() {
+      unsubDraws.forEach(u => u());
+      unsubDraws = [];
+
+      const slots = ["draw1", "draw2", "draw3"];
+      const container = document.getElementById("drawControls");
+      container.innerHTML = "";
+
+      slots.forEach(slot => {
+        const card = document.createElement("div");
+        card.className = "draw-card inactive";
+        card.id = `ctrl-${slot}`;
+        card.innerHTML = `<h4>${slot}</h4><div id="inner-${slot}">Loading...</div>`;
+        container.appendChild(card);
+
+        const unsub = onSnapshot(doc(db, "draws", slot), (snap) => {
+          const inner = document.getElementById(`inner-${slot}`);
+          if (!snap.exists()) {
+            inner.innerHTML = `<p style="color:#666;">Not configured yet. Use Section 2 to save & activate.</p>`;
+            card.className = "draw-card inactive";
+            return;
+          }
+          const d = snap.data();
+          card.className = `draw-card ${d.status || 'inactive'}`;
+
+          const idx = d.currentNumberIndex ?? -1;
+          const called = d.calledNumbers || [];
+          const seq = d.sequence || FIXED_SEQUENCE;
+          const nextNum = idx + 1 < seq.length ? seq[idx + 1] : null;
+
+          const pills = called.slice(-15).map(n => `<span class="called-pill">${n}</span>`).join(" ");
+
+          inner.innerHTML = `
+            <p>
+              Status: <strong>${d.status}</strong> |
+              Sold: <strong>${d.soldCount ?? 0}/300</strong> |
+              Called: <strong>${called.length}/90</strong> |
+              Price: <strong>${d.ticketPrice ?? 10}</strong> tokens
+            </p>
+            <p>Prizes: 1st ${d.prize1 || "-"} | 2nd ${d.prize2 || "-"} | 3rd ${d.prize3 || "-"}</p>
+            <p>Last Called: <span class="big-num">${called[called.length - 1] ?? "-"}</span></p>
+            <div class="called-list">${pills || "<span style='color:#888'>None yet</span>"}</div>
+
+            <div style="margin-top:10px;">
+              <label>Pick Starting Index (0–89) to pick first number:</label>
+              <div style="display:flex; gap:8px; align-items:center; margin-top:4px;">
+                <input id="startIdx-${slot}" type="number" min="0" max="89" value="0" style="width:90px;">
+                <button class="warning" id="pickFirst-${slot}">Pick First Number (${seq[0]})</button>
+              </div>
+            </div>
+
+            <div style="margin-top:10px;">
+              <button class="primary" id="nextBtn-${slot}">Call Next Number ${nextNum ? '(' + nextNum + ')' : '(Done)'}</button>
+              <button class="gray" id="deactivate-${slot}">Deactivate Draw</button>
+              <button class="approve" id="activate-${slot}">Activate Draw</button>
+            </div>
+          `;
+
+          // Update button label for chosen start index
+          const startInput = document.getElementById(`startIdx-${slot}`);
+          const pickBtn = document.getElementById(`pickFirst-${slot}`);
+          startInput.oninput = () => {
+            const i = Math.max(0, Math.min(89, Number(startInput.value) || 0));
+            pickBtn.textContent = `Pick First Number (${seq[i]})`;
+          };
+
+          pickBtn.onclick = async () => {
+            const startIndex = Math.max(0, Math.min(89, Number(startInput.value) || 0));
+            const firstNum = seq[startIndex];
+            await updateDoc(doc(db, "draws", slot), {
+              status: "active",
+              currentNumberIndex: startIndex,
+              calledNumbers: [firstNum]
+            });
+          };
+
+          document.getElementById(`nextBtn-${slot}`).onclick = async () => {
+            await runTransaction(db, async (tx) => {
+              const ref = doc(db, "draws", slot);
+              const s = await tx.get(ref);
+              const data = s.data();
+              const nextIdx = (data.currentNumberIndex ?? -1) + 1;
+              if (nextIdx >= seq.length) return alert("All 90 numbers have been called!");
+              const num = seq[nextIdx];
+              tx.update(ref, {
+                currentNumberIndex: nextIdx,
+                calledNumbers: [...(data.calledNumbers || []), num]
+              });
+            });
+          };
+
+          document.getElementById(`deactivate-${slot}`).onclick = () => {
+            updateDoc(doc(db, "draws", slot), { status: "inactive" });
+          };
+
+          document.getElementById(`activate-${slot}`).onclick = () => {
+            updateDoc(doc(db, "draws", slot), { status: "active" });
+          };
+        });
+
+        unsubDraws.push(unsub);
+      });
+    }
+  </script>
+</body>
+</html>
