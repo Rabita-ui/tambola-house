@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Token Request - Tambola House</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 700px; margin: 20px auto; padding: 20px; background: #f8f9fa; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    nav a { margin-left: 12px; text-decoration: none; color: #333; font-weight: 500; }
+    .card { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    input { padding: 10px; margin: 6px 0; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 6px; }
+    button { padding: 10px 16px; background: #2563eb; color: #fff; border: none; border-radius: 6px; cursor: pointer; margin-top: 8px; font-weight: 500; }
+    button:hover { background: #1d4ed8; }
+    .status-pending { color: #d97706; font-weight: bold; }
+    .status-approved { color: #16a34a; font-weight: bold; }
+    .status-rejected { color: #dc2626; font-weight: bold; }
+    .req-item { border-bottom: 1px solid #eee; padding: 10px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>Token Request</h2>
+    <nav><a href="index.html">← Home</a></nav>
+  </header>
+
+  <div class="card">
+    <p>Your Balance: <strong id="balance">...</strong> tokens</p>
+    <input id="amount" type="number" placeholder="Tokens requested (e.g. 100)" min="1">
+    <input id="ref" type="text" placeholder="Transaction Ref / UTR / Note">
+    <button id="submitBtn">Submit Request</button>
+    <p id="msg"></p>
+  </div>
+
+  <div class="card">
+    <h3>My Requests</h3>
+    <div id="history">Loading...</div>
+  </div>
+
+  <script type="module">
+    import { auth, db } from "./js/firebase-config.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { collection, addDoc, query, where, onSnapshot, doc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    let currentUser = null;
+    const msg = document.getElementById("msg");
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) return window.location.href = "login.html";
+      currentUser = user;
+
+      // Real-time user balance
+      onSnapshot(doc(db, "users", user.uid), (snap) => {
+        document.getElementById("balance").textContent = snap.data()?.tokenBalance ?? 0;
+      });
+
+      // Real-time user requests
+      const q = query(collection(db, "tokenRequests"), where("uid", "==", user.uid));
+      onSnapshot(q, (snap) => {
+        const items = snap.docs.map(d => {
+          const x = d.data();
+          const cls = x.status === "approved" ? "status-approved" : x.status === "rejected" ? "status-rejected" : "status-pending";
+          return `<div class="req-item">
+            <strong>${x.amount} tokens</strong> — <span class="${cls}">${x.status.toUpperCase()}</span>
+            <div style="font-size:13px; color:#666;">Ref: ${x.transactionRef || "N/A"}</div>
+          </div>`;
+        });
+        document.getElementById("history").innerHTML = items.join("") || "No requests yet.";
+      });
+    });
+
+    document.getElementById("submitBtn").onclick = async () => {
+      if (!currentUser) return;
+      msg.textContent = "";
+      const amount = Number(document.getElementById("amount").value);
+      const ref = document.getElementById("ref").value.trim();
+
+      if (!amount || amount <= 0) {
+        msg.style.color = "#dc2626";
+        return msg.textContent = "Please enter a valid token amount.";
+      }
+      if (!ref) {
+        msg.style.color = "#dc2626";
+        return msg.textContent = "Please enter your transaction reference.";
+      }
+
+      try {
+        await addDoc(collection(db, "tokenRequests"), {
+          uid: currentUser.uid,
+          email: currentUser.email,
+          amount: amount,
+          transactionRef: ref,
+          status: "pending",
+          createdAt: serverTimestamp()
+        });
+        msg.style.color = "#16a34a";
+        msg.textContent = "Request submitted! Waiting for admin approval.";
+        document.getElementById("amount").value = "";
+        document.getElementById("ref").value = "";
+      } catch (e) {
+        msg.style.color = "#dc2626";
+        msg.textContent = "Error: " + e.message;
+      }
+    };
+  </script>
+</body>
+</html>
