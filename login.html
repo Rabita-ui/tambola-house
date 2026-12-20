@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login / Register - Tambola House</title>
+  <style>
+    body { font-family: system-ui, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f8f9fa; }
+    .box { background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.1); width: 340px; }
+    h2 { margin-top: 0; text-align: center; }
+    input { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 15px; }
+    button { width: 100%; padding: 10px; background: #2563eb; color: #fff; border: none; border-radius: 6px; cursor: pointer; margin-top: 10px; font-size: 15px; font-weight: 500; }
+    button:hover { background: #1d4ed8; }
+    #registerBtn { background: #16a34a; }
+    #registerBtn:hover { background: #15803d; }
+    #msg { margin-top: 12px; color: #dc2626; font-size: 14px; text-align: center; }
+    .back { display: block; text-align: center; margin-top: 15px; font-size: 14px; color: #2563eb; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>🎲 Tambola House</h2>
+    <input id="email" type="email" placeholder="Email (e.g. thongamrabitaad@gmail.com)">
+    <input id="password" type="password" placeholder="Password (min 6 chars)">
+    <button id="loginBtn">Login</button>
+    <button id="registerBtn">Register New Account</button>
+    <div id="msg"></div>
+    <a class="back" href="index.html">← Back to Home</a>
+  </div>
+
+  <script type="module">
+    import { auth, ensureUserDoc } from "./js/firebase-config.js";
+    import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    const msg = document.getElementById("msg");
+
+    document.getElementById("loginBtn").onclick = async () => {
+      msg.textContent = "";
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      if (!email || !password) return msg.textContent = "Please enter email and password.";
+
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        await ensureUserDoc(cred.user);
+        window.location.href = "index.html";
+      } catch (e) {
+        msg.textContent = e.message;
+      }
+    };
+
+    document.getElementById("registerBtn").onclick = async () => {
+      msg.textContent = "";
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      if (!email || password.length < 6) return msg.textContent = "Enter valid email and password (min 6 chars).";
+
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        await ensureUserDoc(cred.user);
+        window.location.href = "index.html";
+      } catch (e) {
+        msg.textContent = e.message;
+      }
+    };
+  </script>
+</body>
+</html>
