@@ -13,12 +13,13 @@
     select { border: 1px solid #ccc; margin-right: 8px; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 500; }
     button:hover { background: #1d4ed8; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
     .ticket-grid-board { display: grid; grid-template-columns: repeat(15, 1fr); gap: 6px; margin: 15px 0; }
     .t-num { height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: 600; font-size: 13px; cursor: pointer; border: 2px solid transparent; }
     .t-num.available { background: #e5e7eb; color: #374151; }
     .t-num.booked { background: #16a34a; color: #fff; }
     .t-num.mine { background: #f59e0b; color: #fff; border-color: #b45309; }
-    .t-num.selected { box-shadow: 0 0 0 3px #2563eb; }
+    .t-num.selected { box-shadow: 0 0 0 3px #2563eb; border-color: #2563eb; }
     .ticket-box { border: 2px solid #333; padding: 12px; margin-bottom: 18px; border-radius: 6px; background: #fff; display: inline-block; }
     table { border-collapse: collapse; }
     td { border: 1px solid #ccc; width: 40px; height: 40px; text-align: center; font-weight: 600; font-size: 15px; }
@@ -38,17 +39,17 @@
     <p>Your Balance: <strong id="balance">...</strong> tokens</p>
     <div style="margin: 12px 0; display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
       <select id="drawSelect"><option value="">Loading draws...</option></select>
-      <button id="bookBtn">Book Next Ticket</button>
     </div>
     <p id="msg"></p>
   </div>
 
   <div class="card">
-    <h3>All 300 Tickets Board (Click any booked ticket to preview)</h3>
+    <h3>All 300 Tickets Board (Click any ticket to preview & choose)</h3>
     <div class="legend">
       <span><span class="dot" style="background:#e5e7eb;border:1px solid #ccc;"></span>Available</span>
       <span><span class="dot" style="background:#16a34a;"></span>Booked by others</span>
       <span><span class="dot" style="background:#f59e0b;"></span>Booked by you</span>
+      <span><span class="dot" style="background:#2563eb;"></span>Selected</span>
     </div>
     <div class="ticket-grid-board" id="ticketBoard"></div>
     <div id="previewArea"></div>
@@ -62,11 +63,13 @@
   <script type="module">
     import { auth, db, generateTicketGrid } from "./js/firebase-config.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { collection, query, where, onSnapshot, doc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { collection, query, where, onSnapshot, doc, runTransaction, serverTimestamp, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     let currentUser = null;
     let currentDrawId = null;
-    let allTickets = []; // tickets for currentDrawId
+    let currentDrawData = null;
+    let allTickets = [];
+    let selectedTicketNo = null;
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) return window.location.href = "login.html";
@@ -76,7 +79,6 @@
         document.getElementById("balance").textContent = snap.data()?.tokenBalance ?? 0;
       });
 
-      // Listen to active draws
       onSnapshot(collection(db, "draws"), (snap) => {
         const sel = document.getElementById("drawSelect");
         const prev = sel.value;
@@ -94,15 +96,15 @@
 
         if (sel.value && sel.value !== currentDrawId) {
           currentDrawId = sel.value;
-          loadDrawTickets(currentDrawId);
+          listenCurrentDraw(currentDrawId);
         }
         sel.onchange = () => {
           currentDrawId = sel.value;
-          loadDrawTickets(currentDrawId);
+          selectedTicketNo = null;
+          listenCurrentDraw(currentDrawId);
         };
       });
 
-      // Listen to all tickets for current draw (up to 300)
       onSnapshot(collection(db, "tickets"), (snap) => {
         allTickets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         renderBoard();
@@ -110,13 +112,25 @@
       });
     });
 
-    function loadDrawTickets(drawId) {
-      renderBoard();
-      renderMyTickets();
+    let unsubCurrentDraw = null;
+    function listenCurrentDraw(drawId) {
+      if (unsubCurrentDraw) unsubCurrentDraw();
+      unsubCurrentDraw = onSnapshot(doc(db, "draws", drawId), (snap) => {
+        currentDrawData = snap.data();
+        renderBoard();
+      });
     }
 
-    function getTicketForDraw(ticketNo) {
+    function getBookedTicketForDraw(ticketNo) {
       return allTickets.find(t => t.drawId === currentDrawId && Number(t.ticketNumber) === Number(ticketNo));
+    }
+
+    function getPoolTicketGrid(ticketNo) {
+      const pool = currentDrawData?.ticketPool;
+      if (Array.isArray(pool) && pool[ticketNo - 1]) {
+        return pool[ticketNo - 1];
+      }
+      return generateTicketGrid(); // fallback if pool missing
     }
 
     function renderBoard() {
@@ -128,11 +142,12 @@
 
       let html = "";
       for (let i = 1; i <= 300; i++) {
-        const t = getTicketForDraw(i);
+        const t = getBookedTicketForDraw(i);
         let cls = "t-num available";
         if (t) {
           cls = t.uid === currentUser?.uid ? "t-num mine" : "t-num booked";
         }
+        if (selectedTicketNo === i) cls += " selected";
         html += `<div class="${cls}" data-no="${i}">${i}</div>`;
       }
       board.innerHTML = html;
@@ -140,30 +155,39 @@
       board.querySelectorAll(".t-num").forEach(el => {
         el.onclick = () => {
           const no = Number(el.dataset.no);
-          const t = getTicketForDraw(no);
-          if (!t) {
-            showPreviewMessage(`Ticket #${no} is still available.`);
-            return;
-          }
-          showTicketPreview(t, no);
+          selectedTicketNo = no;
+          renderBoard();
+          showTicketPreview(no);
         };
       });
     }
 
-    function showPreviewMessage(msg) {
-      document.getElementById("previewArea").innerHTML = `<p style="color:#666;">${msg}</p>`;
-    }
+    function showTicketPreview(ticketNo) {
+      const booked = getBookedTicketForDraw(ticketNo);
+      const grid = booked ? booked.grid : getPoolTicketGrid(ticketNo);
+      const rows = grid.map(row => `<tr>${row.map(n => `<td>${n ?? ""}</td>`).join("")}</tr>`).join("");
+      const price = currentDrawData?.ticketPrice ?? 10;
 
-    function showTicketPreview(t, ticketNo) {
-      const rows = t.grid.map(row => `<tr>${row.map(n => `<td>${n ?? ""}</td>`).join("")}</tr>`).join("");
-      const owner = t.uid === currentUser?.uid ? "You" : (t.email || "Another user");
+      let actionHtml = "";
+      if (!booked) {
+        actionHtml = `<div style="margin-top:10px;"><button id="confirmBookBtn">Confirm & Book Ticket #${ticketNo} (${price} tokens)</button></div>`;
+      } else if (booked.uid === currentUser?.uid) {
+        actionHtml = `<p style="color:#b45309;font-weight:bold;">✅ You already own this ticket.</p>`;
+      } else {
+        actionHtml = `<p style="color:#dc2626;font-weight:bold;">❌ Already booked by another user.</p>`;
+      }
+
       document.getElementById("previewArea").innerHTML = `
         <div class="ticket-box">
           <div class="ticket-meta">
-            <strong>Preview — Ticket #${ticketNo}</strong> | Draw: ${t.drawId} | Owner: ${owner}
+            <strong>Preview — Ticket #${ticketNo}</strong> | Draw: ${currentDrawId}
           </div>
           <table>${rows}</table>
+          ${actionHtml}
         </div>`;
+
+      const btn = document.getElementById("confirmBookBtn");
+      if (btn) btn.onclick = () => bookSpecificTicket(ticketNo);
     }
 
     function renderMyTickets() {
@@ -188,55 +212,54 @@
       }).join("");
     }
 
-    document.getElementById("bookBtn").onclick = async () => {
-      if (!currentUser) return;
+    async function bookSpecificTicket(ticketNo) {
       const msg = document.getElementById("msg");
       msg.textContent = "";
 
-      const drawId = document.getElementById("drawSelect").value;
-      if (!drawId) {
-        msg.style.color = "#dc2626";
-        return msg.textContent = "No active draw selected.";
-      }
-
-      const drawRef = doc(db, "draws", drawId);
+      if (!currentDrawId) return;
+      const drawRef = doc(db, "draws", currentDrawId);
       const userRef = doc(db, "users", currentUser.uid);
 
       try {
+        // Check if ticket number is already in tickets collection for this draw
+        const existing = getBookedTicketForDraw(ticketNo);
+        if (existing) throw new Error(`Ticket #${ticketNo} is already booked.`);
+
         await runTransaction(db, async (tx) => {
           const drawSnap = await tx.get(drawRef);
           const userSnap = await tx.get(userRef);
           const d = drawSnap.data();
           const u = userSnap.data();
           const price = d.ticketPrice ?? 10;
-          const sold = d.soldCount ?? 0;
 
           if (d.status !== "active") throw new Error("This draw is not active.");
-          if (sold >= 300) throw new Error("All 300 tickets are sold out!");
-          if ((u?.tokenBalance ?? 0) < price) throw new Error("Insufficient token balance. Please request tokens.");
+          if ((d.soldCount ?? 0) >= 300) throw new Error("All 300 tickets are sold out!");
+          if ((u?.tokenBalance ?? 0) < price) throw new Error("Insufficient token balance.");
 
-          const newTicketNumber = sold + 1;
+          const pool = d.ticketPool;
+          const grid = Array.isArray(pool) && pool[ticketNo - 1] ? pool[ticketNo - 1] : generateTicketGrid();
 
-          tx.update(drawRef, { soldCount: newTicketNumber });
+          tx.update(drawRef, { soldCount: (d.soldCount ?? 0) + 1 });
           tx.update(userRef, { tokenBalance: (u.tokenBalance ?? 0) - price });
           tx.set(doc(collection(db, "tickets")), {
-            drawId: drawId,
+            drawId: currentDrawId,
             uid: currentUser.uid,
             email: currentUser.email,
-            ticketNumber: newTicketNumber,
-            grid: generateTicketGrid(),
+            ticketNumber: ticketNo,
+            grid: grid,
             markedNumbers: [],
             createdAt: serverTimestamp()
           });
         });
 
         msg.style.color = "#16a34a";
-        msg.textContent = "Ticket booked successfully!";
+        msg.textContent = `Ticket #${ticketNo} booked successfully!`;
+        selectedTicketNo = null;
       } catch (e) {
         msg.style.color = "#dc2626";
         msg.textContent = "Booking failed: " + e.message;
       }
-    };
+    }
   </script>
 </body>
 </html>
