@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tambola House - Home</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: #f8f9fa; }
+    header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 15px 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    nav a { margin-left: 15px; text-decoration: none; color: #333; font-weight: 500; }
+    nav a:hover { color: #2563eb; }
+    .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; }
+    .active-draw { border-left: 4px solid #16a34a; }
+    .inactive-draw { border-left: 4px solid #9ca3af; opacity: 0.85; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎲 Tambola House</h1>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="token-request.html">Token Request</a>
+      <a href="book-ticket.html">Book Ticket</a>
+      <a href="live-draw.html">Live Draw</a>
+      <a href="admin.html">Admin</a>
+      <a href="login.html" id="authLink">Login</a>
+    </nav>
+  </header>
+
+  <div class="card">
+    <h2>Draws</h2>
+    <div id="drawsList">Loading...</div>
+  </div>
+
+  <script type="module">
+    import { db, auth } from "./js/firebase-config.js";
+    import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    onAuthStateChanged(auth, (user) => {
+      const link = document.getElementById("authLink");
+      if (user) {
+        link.textContent = "Logout (" + user.email + ")";
+        link.href = "#";
+        link.onclick = (e) => { e.preventDefault(); auth.signOut(); };
+      } else {
+        link.textContent = "Login";
+        link.href = "login.html";
+      }
+    });
+
+    const drawsRef = collection(db, "draws");
+    onSnapshot(drawsRef, (snap) => {
+      const list = document.getElementById("drawsList");
+      if (snap.empty) return list.textContent = "No draws yet.";
+      
+      let html = "";
+      snap.forEach(docSnap => {
+        const d = docSnap.data();
+        const cls = d.status === "active" ? "active-draw" : "inactive-draw";
+        html += `
+          <div class="card ${cls}">
+            <h3>${docSnap.id} — Status: <span style="color:${d.status === 'active' ? '#16a34a' : '#6b7280'}">${d.status}</span></h3>
+            <p>Ticket Price: <b>${d.ticketPrice ?? 10}</b> tokens | Sold: <b>${d.soldCount ?? 0}</b> / ${d.ticketTarget ?? 300}</p>
+            <p>Prizes: 1st <b>${d.prize1 ?? "-"}</b> | 2nd <b>${d.prize2 ?? "-"}</b> | 3rd <b>${d.prize3 ?? "-"}</b></p>
+            ${d.status === 'active' ? '<p><a href="book-ticket.html">Book Ticket</a> | <a href="live-draw.html">Watch Live Draw</a></p>' : ''}
+          </div>`;
+      });
+      list.innerHTML = html;
+    });
+  </script>
+</body>
+</html>
