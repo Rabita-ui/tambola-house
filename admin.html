@@ -39,13 +39,11 @@
   <div id="loadingMsg">Checking admin permissions...</div>
 
   <div id="adminContent" style="display:none;">
-    <!-- 1. TOKEN REQUESTS -->
     <div class="card">
       <h3>1. Pending Token Requests</h3>
       <div id="requests">Loading...</div>
     </div>
 
-    <!-- 2. DRAW MANAGEMENT -->
     <div class="card">
       <h3>2. Draw Setup (Max 3 Active Draws)</h3>
       <div class="grid-2">
@@ -66,16 +64,24 @@
           <input id="priceInput" type="number" value="10" min="1">
         </div>
         <div>
-          <label>1st Prize</label>
-          <input id="prize1Input" type="text" value="1000">
+          <label>Full House Prize</label>
+          <input id="prizeFullHouse" type="text" value="1000">
         </div>
         <div>
-          <label>2nd Prize</label>
-          <input id="prize2Input" type="text" value="500">
+          <label>First Line Prize</label>
+          <input id="prizeFirstLine" type="text" value="500">
         </div>
         <div>
-          <label>3rd Prize</label>
-          <input id="prize3Input" type="text" value="200">
+          <label>Second Line Prize</label>
+          <input id="prizeSecondLine" type="text" value="300">
+        </div>
+        <div>
+          <label>Third Line Prize</label>
+          <input id="prizeThirdLine" type="text" value="300">
+        </div>
+        <div>
+          <label>Quick Five Prize</label>
+          <input id="prizeQuickFive" type="text" value="200">
         </div>
       </div>
       <p style="font-size:13px; color:#666;">Ticket Target is fixed at <strong>300 tickets</strong> for all draws.</p>
@@ -84,7 +90,6 @@
       <span id="setupMsg" style="margin-left:10px; font-weight:bold;"></span>
     </div>
 
-    <!-- 3. LIVE DRAW CONTROLS -->
     <div class="card">
       <h3>3. Live Draw Control</h3>
       <div id="drawControls">Loading draws...</div>
@@ -96,7 +101,7 @@
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import {
       collection, onSnapshot, query, where, doc, getDoc, setDoc,
-      updateDoc, runTransaction, serverTimestamp, deleteField
+      updateDoc, runTransaction, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     let currentAdmin = null;
@@ -124,7 +129,6 @@
       listenDrawControls();
     });
 
-    // ---- 1. TOKEN REQUESTS ----
     function loadRequests() {
       const q = query(collection(db, "tokenRequests"), where("status", "==", "pending"));
       onSnapshot(q, (snap) => {
@@ -175,12 +179,10 @@
       });
     }
 
-    // ---- 2. SAVE / ACTIVATE DRAW ----
     document.getElementById("saveDrawBtn").onclick = async () => {
       const slot = document.getElementById("slotSelect").value;
       const msg = document.getElementById("setupMsg");
 
-      // Check active count (max 3)
       const drawsSnap = await getDoc(doc(db, "draws", slot));
       const existing = drawsSnap.exists() ? drawsSnap.data() : null;
 
@@ -191,9 +193,11 @@
         status: "active",
         drawTime: drawTimeTs,
         ticketPrice: Number(document.getElementById("priceInput").value) || 10,
-        prize1: document.getElementById("prize1Input").value || "1000",
-        prize2: document.getElementById("prize2Input").value || "500",
-        prize3: document.getElementById("prize3Input").value || "200",
+        prizeFullHouse: document.getElementById("prizeFullHouse").value || "1000",
+        prizeFirstLine: document.getElementById("prizeFirstLine").value || "500",
+        prizeSecondLine: document.getElementById("prizeSecondLine").value || "300",
+        prizeThirdLine: document.getElementById("prizeThirdLine").value || "300",
+        prizeQuickFive: document.getElementById("prizeQuickFive").value || "200",
         ticketTarget: 300,
         soldCount: existing?.soldCount ?? 0,
         calledNumbers: existing?.calledNumbers ?? [],
@@ -215,7 +219,6 @@
       alert(`${slot} called numbers reset.`);
     };
 
-    // ---- 3. LIVE CONTROLS FOR DRAWS ----
     function listenDrawControls() {
       unsubDraws.forEach(u => u());
       unsubDraws = [];
@@ -255,7 +258,14 @@
               Called: <strong>${called.length}/90</strong> |
               Price: <strong>${d.ticketPrice ?? 10}</strong> tokens
             </p>
-            <p>Prizes: 1st ${d.prize1 || "-"} | 2nd ${d.prize2 || "-"} | 3rd ${d.prize3 || "-"}</p>
+            <p>
+              <strong>Prizes:</strong>
+              Full House ${d.prizeFullHouse || "-"} |
+              First Line ${d.prizeFirstLine || "-"} |
+              Second Line ${d.prizeSecondLine || "-"} |
+              Third Line ${d.prizeThirdLine || "-"} |
+              Quick Five ${d.prizeQuickFive || "-"}
+            </p>
             <p>Last Called: <span class="big-num">${called[called.length - 1] ?? "-"}</span></p>
             <div class="called-list">${pills || "<span style='color:#888'>None yet</span>"}</div>
 
@@ -274,7 +284,6 @@
             </div>
           `;
 
-          // Update button label for chosen start index
           const startInput = document.getElementById(`startIdx-${slot}`);
           const pickBtn = document.getElementById(`pickFirst-${slot}`);
           startInput.oninput = () => {
