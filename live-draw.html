@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Live Draw - Tambola House</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 950px; margin: 20px auto; padding: 20px; background: #f8f9fa; }
+    body { font-family: system-ui, sans-serif; max-width: 1050px; margin: 20px auto; padding: 20px; background: #f8f9fa; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
     nav a { margin-left: 12px; text-decoration: none; color: #333; font-weight: 500; }
     .card { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
@@ -25,6 +25,13 @@
     .badge-line { background: #2563eb; color: #fff; }
     .badge-quick { background: #9333ea; color: #fff; }
     .prize-info { background: #eff6ff; padding: 10px; border-radius: 6px; margin: 10px 0; font-size: 14px; }
+    .ticket-grid-board { display: grid; grid-template-columns: repeat(15, 1fr); gap: 6px; margin: 12px 0; }
+    .t-num { height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: 600; font-size: 12px; cursor: pointer; border: 2px solid transparent; }
+    .t-num.available { background: #e5e7eb; color: #374151; }
+    .t-num.booked { background: #16a34a; color: #fff; }
+    .t-num.mine { background: #f59e0b; color: #fff; border-color: #b45309; }
+    .legend { display: flex; gap: 14px; font-size: 13px; margin: 8px 0; flex-wrap: wrap; }
+    .dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
   </style>
 </head>
 <body>
@@ -46,7 +53,18 @@
   </div>
 
   <div class="card">
-    <h3>My Tickets (Auto-Marking)</h3>
+    <h3>All 300 Tickets (Click to Preview Live)</h3>
+    <div class="legend">
+      <span><span class="dot" style="background:#e5e7eb;border:1px solid #ccc;"></span>Available</span>
+      <span><span class="dot" style="background:#16a34a;"></span>Booked by others</span>
+      <span><span class="dot" style="background:#f59e0b;"></span>Your tickets</span>
+    </div>
+    <div class="ticket-grid-board" id="allTicketsBoard"></div>
+    <div id="previewArea"></div>
+  </div>
+
+  <div class="card">
+    <h3>My Tickets (Auto-Marking & Winning Badges)</h3>
     <div id="tickets">Loading...</div>
   </div>
 
@@ -56,7 +74,7 @@
     import { collection, onSnapshot, query, where, doc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     let currentUser = null;
-    let userTickets = [];
+    let allTickets = [];
     let currentDrawId = null;
     let unsubDraw = null;
     let calledSet = new Set();
@@ -64,15 +82,11 @@
 
     onAuthStateChanged(auth, (user) => {
       currentUser = user;
-      if (user) {
-        const q = query(collection(db, "tickets"), where("uid", "==", user.uid));
-        onSnapshot(q, (snap) => {
-          userTickets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-          renderTickets();
-        });
-      } else {
+      if (!user) {
         document.getElementById("tickets").innerHTML = `<p><a href="login.html">Login</a> to see your tickets and auto-marking.</p>`;
       }
+      renderAllTicketsBoard();
+      renderMyTickets();
     });
 
     onSnapshot(collection(db, "draws"), (snap) => {
@@ -85,9 +99,7 @@
         opts += `<option value="${d.id}">${d.id} (${tag})</option>`;
       });
       sel.innerHTML = opts || `<option value="">No draws</option>`;
-      if (prev && [...sel.options].some(o => o.value === prev)) {
-        sel.value = prev;
-      }
+      if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
       if (sel.value && sel.value !== currentDrawId) {
         currentDrawId = sel.value;
         listenDraw(currentDrawId);
@@ -95,7 +107,15 @@
       sel.onchange = () => {
         currentDrawId = sel.value;
         listenDraw(currentDrawId);
+        renderAllTicketsBoard();
+        renderMyTickets();
       };
+    });
+
+    onSnapshot(collection(db, "tickets"), (snap) => {
+      allTickets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderAllTicketsBoard();
+      renderMyTickets();
     });
 
     function listenDraw(drawId) {
@@ -128,7 +148,9 @@
           boardHtml += `<div class="${cls}">${i}</div>`;
         }
         document.getElementById("board").innerHTML = boardHtml;
-        renderTickets();
+
+        renderAllTicketsBoard();
+        renderMyTickets();
       });
     }
 
@@ -158,10 +180,76 @@
       };
     }
 
-    function renderTickets() {
+    function getTicketForDraw(ticketNo) {
+      return allTickets.find(t => t.drawId === currentDrawId && Number(t.ticketNumber) === Number(ticketNo));
+    }
+
+    function renderAllTicketsBoard() {
+      const board = document.getElementById("allTicketsBoard");
+      if (!currentDrawId) {
+        board.innerHTML = `<p style="grid-column: 1/-1; color:#666;">Select a draw to view 300 tickets.</p>`;
+        return;
+      }
+
+      let html = "";
+      for (let i = 1; i <= 300; i++) {
+        const t = getTicketForDraw(i);
+        let cls = "t-num available";
+        if (t) cls = t.uid === currentUser?.uid ? "t-num mine" : "t-num booked";
+        html += `<div class="${cls}" data-no="${i}">${i}</div>`;
+      }
+      board.innerHTML = html;
+
+      board.querySelectorAll(".t-num").forEach(el => {
+        el.onclick = () => {
+          const no = Number(el.dataset.no);
+          const t = getTicketForDraw(no);
+          if (!t) {
+            document.getElementById("previewArea").innerHTML = `<p style="color:#666;">Ticket #${no} is available.</p>`;
+            return;
+          }
+          renderTicketPreview(t, no);
+        };
+      });
+    }
+
+    function renderTicketGridHtml(grid, showMarks = true) {
+      return grid.map(row =>
+        `<tr>${row.map(n => {
+          let cls = "";
+          if (showMarks && n !== null && calledSet.has(n)) {
+            cls = n === latestNum ? "latest" : "marked";
+          }
+          return `<td class="${cls}">${n ?? ""}</td>`;
+        }).join("")}</tr>`
+      ).join("");
+    }
+
+    function renderTicketPreview(t, ticketNo) {
+      const { fullHouse, lineWins, quickFive } = checkTicketWins(t.grid);
+      let badges = "";
+      if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
+      if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
+      if (lineWins[1]) badges += `<span class="badge badge-line">SECOND LINE!</span>`;
+      if (lineWins[2]) badges += `<span class="badge badge-line">THIRD LINE!</span>`;
+      if (quickFive) badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
+
+      document.getElementById("previewArea").innerHTML = `
+        <div class="ticket-box">
+          <div class="ticket-meta">
+            <strong>Preview — Ticket #${ticketNo}</strong> | Draw: ${t.drawId} | Owner: ${t.uid === currentUser?.uid ? "You" : (t.email || "User")} ${badges}
+          </div>
+          <table>${renderTicketGridHtml(t.grid, true)}</table>
+        </div>`;
+    }
+
+    function renderMyTickets() {
       const container = document.getElementById("tickets");
       if (!currentUser) return;
-      const relevant = userTickets.filter(t => t.drawId === currentDrawId);
+      const relevant = allTickets
+        .filter(t => t.uid === currentUser.uid && t.drawId === currentDrawId)
+        .sort((a, b) => a.ticketNumber - b.ticketNumber);
+
       if (!relevant.length) {
         container.textContent = "No tickets booked for this draw.";
         return;
@@ -169,7 +257,6 @@
 
       container.innerHTML = relevant.map(t => {
         const { fullHouse, lineWins, quickFive } = checkTicketWins(t.grid);
-
         let badges = "";
         if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
         if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
@@ -177,20 +264,10 @@
         if (lineWins[2]) badges += `<span class="badge badge-line">THIRD LINE!</span>`;
         if (quickFive) badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
 
-        const rows = t.grid.map(row =>
-          `<tr>${row.map(n => {
-            let cls = "";
-            if (n !== null && calledSet.has(n)) {
-              cls = n === latestNum ? "latest" : "marked";
-            }
-            return `<td class="${cls}">${n ?? ""}</td>`;
-          }).join("")}</tr>`
-        ).join("");
-
         return `
           <div class="ticket-box">
             <div class="ticket-meta"><strong>Draw:</strong> ${t.drawId} | <strong>Ticket #:</strong> ${t.ticketNumber} ${badges}</div>
-            <table>${rows}</table>
+            <table>${renderTicketGridHtml(t.grid, true)}</table>
           </div>`;
       }).join("");
     }
