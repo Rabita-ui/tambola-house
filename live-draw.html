@@ -23,6 +23,8 @@
     .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; margin-left: 6px; }
     .badge-full { background: #16a34a; color: #fff; }
     .badge-line { background: #2563eb; color: #fff; }
+    .badge-quick { background: #9333ea; color: #fff; }
+    .prize-info { background: #eff6ff; padding: 10px; border-radius: 6px; margin: 10px 0; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -34,6 +36,7 @@
   <div class="card">
     <label for="drawSelect"><strong>Select Draw:</strong></label>
     <select id="drawSelect" style="padding:8px; margin-left:8px; border-radius:6px;"></select>
+    <div class="prize-info" id="prizeInfo"></div>
     <div style="margin-top:14px;">
       <div>Last Called Number:</div>
       <div class="last-called" id="lastCalled">-</div>
@@ -72,7 +75,6 @@
       }
     });
 
-    // Listen to draws
     onSnapshot(collection(db, "draws"), (snap) => {
       const sel = document.getElementById("drawSelect");
       const prev = sel.value;
@@ -102,6 +104,15 @@
         const d = snap.data();
         if (!d) return;
 
+        document.getElementById("prizeInfo").innerHTML = `
+          <strong>Prizes:</strong>
+          Full House: <b>${d.prizeFullHouse ?? "-"}</b> |
+          First Line: <b>${d.prizeFirstLine ?? "-"}</b> |
+          Second Line: <b>${d.prizeSecondLine ?? "-"}</b> |
+          Third Line: <b>${d.prizeThirdLine ?? "-"}</b> |
+          Quick Five: <b>${d.prizeQuickFive ?? "-"}</b>
+        `;
+
         const called = d.calledNumbers || [];
         calledSet = new Set(called);
         latestNum = called.length ? called[called.length - 1] : null;
@@ -122,23 +133,29 @@
     }
 
     function checkTicketWins(grid) {
-      // Check full house and lines (rows)
-      let fullHouse = true;
-      let lineWon = false;
+      let totalMarked = 0;
+      const lineWins = [false, false, false];
 
       for (let r = 0; r < 3; r++) {
-        let rowMarked = 0, rowTotal = 0;
+        let rowTotal = 0, rowMarked = 0;
         for (let c = 0; c < 9; c++) {
           const n = grid[r][c];
           if (n !== null) {
             rowTotal++;
-            if (calledSet.has(n)) rowMarked++;
-            else fullHouse = false;
+            if (calledSet.has(n)) {
+              rowMarked++;
+              totalMarked++;
+            }
           }
         }
-        if (rowTotal > 0 && rowMarked === rowTotal) lineWon = true;
+        if (rowTotal > 0 && rowMarked === rowTotal) lineWins[r] = true;
       }
-      return { fullHouse, lineWon };
+
+      return {
+        fullHouse: totalMarked === 15,
+        lineWins,
+        quickFive: totalMarked >= 5
+      };
     }
 
     function renderTickets() {
@@ -151,10 +168,14 @@
       }
 
       container.innerHTML = relevant.map(t => {
-        const { fullHouse, lineWon } = checkTicketWins(t.grid);
-        let badge = "";
-        if (fullHouse) badge = `<span class="badge badge-full">FULL HOUSE!</span>`;
-        else if (lineWon) badge = `<span class="badge badge-line">LINE!</span>`;
+        const { fullHouse, lineWins, quickFive } = checkTicketWins(t.grid);
+
+        let badges = "";
+        if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
+        if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
+        if (lineWins[1]) badges += `<span class="badge badge-line">SECOND LINE!</span>`;
+        if (lineWins[2]) badges += `<span class="badge badge-line">THIRD LINE!</span>`;
+        if (quickFive) badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
 
         const rows = t.grid.map(row =>
           `<tr>${row.map(n => {
@@ -168,7 +189,7 @@
 
         return `
           <div class="ticket-box">
-            <div class="ticket-meta"><strong>Draw:</strong> ${t.drawId} | <strong>Ticket #:</strong> ${t.ticketNumber} ${badge}</div>
+            <div class="ticket-meta"><strong>Draw:</strong> ${t.drawId} | <strong>Ticket #:</strong> ${t.ticketNumber} ${badges}</div>
             <table>${rows}</table>
           </div>`;
       }).join("");
