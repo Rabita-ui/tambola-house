@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Draw - Tambola House</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 950px; margin: 20px auto; padding: 20px; background: #f8f9fa; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    nav a { margin-left: 12px; text-decoration: none; color: #333; font-weight: 500; }
+    .card { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    .last-called { font-size: 28px; font-weight: bold; color: #16a34a; margin: 8px 0; }
+    .number-board { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-top: 12px; }
+    .num { height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #e5e7eb; font-weight: 600; color: #374151; }
+    .num.called { background: #16a34a; color: #fff; }
+    .num.latest { background: #f59e0b; color: #fff; box-shadow: 0 0 0 2px #b45309; }
+    .ticket-box { border: 2px solid #333; padding: 12px; margin-bottom: 18px; border-radius: 6px; background: #fff; display: inline-block; }
+    .ticket-meta { font-size: 13px; color: #555; margin-bottom: 6px; }
+    table { border-collapse: collapse; }
+    td { border: 1px solid #ccc; width: 42px; height: 42px; text-align: center; font-weight: 600; font-size: 16px; }
+    td.marked { background: #fde047; color: #111; }
+    td.latest { background: #fb923c; color: #fff; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; margin-left: 6px; }
+    .badge-full { background: #16a34a; color: #fff; }
+    .badge-line { background: #2563eb; color: #fff; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>Live Draw</h2>
+    <nav><a href="index.html">← Home</a></nav>
+  </header>
+
+  <div class="card">
+    <label for="drawSelect"><strong>Select Draw:</strong></label>
+    <select id="drawSelect" style="padding:8px; margin-left:8px; border-radius:6px;"></select>
+    <div style="margin-top:14px;">
+      <div>Last Called Number:</div>
+      <div class="last-called" id="lastCalled">-</div>
+      <div>Total Called: <strong id="calledCount">0</strong> / 90</div>
+    </div>
+    <div class="number-board" id="board"></div>
+  </div>
+
+  <div class="card">
+    <h3>My Tickets (Auto-Marking)</h3>
+    <div id="tickets">Loading...</div>
+  </div>
+
+  <script type="module">
+    import { auth, db } from "./js/firebase-config.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { collection, onSnapshot, query, where, doc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    let currentUser = null;
+    let userTickets = [];
+    let currentDrawId = null;
+    let unsubDraw = null;
+    let calledSet = new Set();
+    let latestNum = null;
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      if (user) {
+        const q = query(collection(db, "tickets"), where("uid", "==", user.uid));
+        onSnapshot(q, (snap) => {
+          userTickets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          renderTickets();
+        });
+      } else {
+        document.getElementById("tickets").innerHTML = `<p><a href="login.html">Login</a> to see your tickets and auto-marking.</p>`;
+      }
+    });
+
+    // Listen to draws
+    onSnapshot(collection(db, "draws"), (snap) => {
+      const sel = document.getElementById("drawSelect");
+      const prev = sel.value;
+      let opts = "";
+      snap.forEach(d => {
+        const data = d.data();
+        const tag = data.status === "active" ? "LIVE" : data.status;
+        opts += `<option value="${d.id}">${d.id} (${tag})</option>`;
+      });
+      sel.innerHTML = opts || `<option value="">No draws</option>`;
+      if (prev && [...sel.options].some(o => o.value === prev)) {
+        sel.value = prev;
+      }
+      if (sel.value && sel.value !== currentDrawId) {
+        currentDrawId = sel.value;
+        listenDraw(currentDrawId);
+      }
+      sel.onchange = () => {
+        currentDrawId = sel.value;
+        listenDraw(currentDrawId);
+      };
+    });
+
+    function listenDraw(drawId) {
+      if (unsubDraw) unsubDraw();
+      unsubDraw = onSnapshot(doc(db, "draws", drawId), (snap) => {
+        const d = snap.data();
+        if (!d) return;
+
+        const called = d.calledNumbers || [];
+        calledSet = new Set(called);
+        latestNum = called.length ? called[called.length - 1] : null;
+
+        document.getElementById("calledCount").textContent = called.length;
+        document.getElementById("lastCalled").textContent = latestNum ?? "-";
+
+        let boardHtml = "";
+        for (let i = 1; i <= 90; i++) {
+          let cls = "num";
+          if (calledSet.has(i)) cls += " called";
+          if (i === latestNum) cls += " latest";
+          boardHtml += `<div class="${cls}">${i}</div>`;
+        }
+        document.getElementById("board").innerHTML = boardHtml;
+        renderTickets();
+      });
+    }
+
+    function checkTicketWins(grid) {
+      // Check full house and lines (rows)
+      let fullHouse = true;
+      let lineWon = false;
+
+      for (let r = 0; r < 3; r++) {
+        let rowMarked = 0, rowTotal = 0;
+        for (let c = 0; c < 9; c++) {
+          const n = grid[r][c];
+          if (n !== null) {
+            rowTotal++;
+            if (calledSet.has(n)) rowMarked++;
+            else fullHouse = false;
+          }
+        }
+        if (rowTotal > 0 && rowMarked === rowTotal) lineWon = true;
+      }
+      return { fullHouse, lineWon };
+    }
+
+    function renderTickets() {
+      const container = document.getElementById("tickets");
+      if (!currentUser) return;
+      const relevant = userTickets.filter(t => t.drawId === currentDrawId);
+      if (!relevant.length) {
+        container.textContent = "No tickets booked for this draw.";
+        return;
+      }
+
+      container.innerHTML = relevant.map(t => {
+        const { fullHouse, lineWon } = checkTicketWins(t.grid);
+        let badge = "";
+        if (fullHouse) badge = `<span class="badge badge-full">FULL HOUSE!</span>`;
+        else if (lineWon) badge = `<span class="badge badge-line">LINE!</span>`;
+
+        const rows = t.grid.map(row =>
+          `<tr>${row.map(n => {
+            let cls = "";
+            if (n !== null && calledSet.has(n)) {
+              cls = n === latestNum ? "latest" : "marked";
+            }
+            return `<td class="${cls}">${n ?? ""}</td>`;
+          }).join("")}</tr>`
+        ).join("");
+
+        return `
+          <div class="ticket-box">
+            <div class="ticket-meta"><strong>Draw:</strong> ${t.drawId} | <strong>Ticket #:</strong> ${t.ticketNumber} ${badge}</div>
+            <table>${rows}</table>
+          </div>`;
+      }).join("");
+    }
+  </script>
+</body>
+</html>
