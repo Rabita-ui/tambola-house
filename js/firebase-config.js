@@ -3,7 +3,7 @@ import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-aut
 import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDV5Q1F18vYtaaEy4ac31LXplCkTr2U6A",
+  apiKey: "AIzaSyDV5yQ1F18vYtaaEy4ac31LXplCkTr2U6A",
   authDomain: "tambola-house-3dc56.firebaseapp.com",
   projectId: "tambola-house-3dc56",
   storageBucket: "tambola-house-3dc56.firebasestorage.app",
@@ -32,7 +32,6 @@ export const FIXED_SEQUENCE = [
 export function generateTicketGrid() {
   const grid = Array.from({ length: 3 }, () => Array(9).fill(null));
   
-  // Pick 3 numbers from each column's range
   const cols = Array.from({ length: 9 }, (_, c) => {
     const min = c * 10 + 1;
     const max = c === 8 ? 90 : min + 9;
@@ -44,13 +43,11 @@ export function generateTicketGrid() {
     return nums.sort((a, b) => a - b);
   });
 
-  // Column slot counts sum to 15: [2,2,1,2,1,2,1,2,2]
   const colSlots = [2, 2, 1, 2, 1, 2, 1, 2, 2];
   let rowCounts = [0, 0, 0];
 
   for (let c = 0; c < 9; c++) {
     const count = colSlots[c];
-    // Pick rows that still need numbers
     const availableRows = [0, 1, 2].filter(r => rowCounts[r] < 5).sort(() => Math.random() - 0.5);
     const chosenRows = availableRows.slice(0, count).sort((a, b) => a - b);
     
@@ -62,7 +59,6 @@ export function generateTicketGrid() {
   return grid;
 }
 
-// Create user document in Firestore on first login/register
 export async function ensureUserDoc(user, name = "") {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
