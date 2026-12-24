@@ -87,7 +87,7 @@
       </div>
       <p style="font-size:13px; color:#666;">
         Ticket Target is fixed at <strong>300 tickets</strong>.
-        Starting a new draw in a slot <strong>automatically clears past booked tickets</strong> for that slot.
+        Starting a new draw in a slot <strong>automatically clears past booked tickets & winners</strong>.
       </p>
       <button class="primary" id="saveDrawBtn">Start New Draw & Clear Old Data</button>
       <button class="gray" id="resetDrawBtn">Reset Called Numbers & First Pick</button>
@@ -103,6 +103,7 @@
 
   <script type="module">
     import { auth, db, FIXED_SEQUENCE } from "./js/firebase-config.js";
+    import { TICKETS_300 } from "./js/tickets-data.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import {
       collection, onSnapshot, query, where, doc, getDoc, getDocs,
@@ -111,8 +112,15 @@
 
     let currentAdmin = null;
     let unsubDraws = [];
-    const autoTimers = {}; // slot -> timer id
+    const autoTimers = {};
     const countdownTimers = {};
+
+    function parseGrid(grid) {
+      if (typeof grid === "string") {
+        try { return JSON.parse(grid); } catch { return []; }
+      }
+      return grid;
+    }
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) return window.location.href = "login.html";
@@ -208,6 +216,7 @@
           calledNumbers: [],
           currentNumberIndex: -1,
           firstNumberPicked: false,
+          winners: {}, // reset winners for new draw
           sequence: FIXED_SEQUENCE,
           activatedAt: serverTimestamp()
         };
@@ -226,16 +235,85 @@
       await updateDoc(doc(db, "draws", slot), {
         calledNumbers: [],
         currentNumberIndex: -1,
-        firstNumberPicked: false
+        firstNumberPicked: false,
+        winners: {}
       });
       alert(`${slot} reset. Pick first number when ready.`);
     };
+
+    function checkTicketWins(grid, calledSet) {
+      let totalMarked = 0;
+      const lineWins = [false, false, false];
+      for (let r = 0; r < 3; r++) {
+        let rowTotal = 0, rowMarked = 0;
+        for (let c = 0; c < 9; c++) {
+          const n = grid[r][c];
+          if (n !== null) {
+            rowTotal++;
+            if (calledSet.has(n)) {
+              rowMarked++;
+              totalMarked++;
+            }
+          }
+        }
+        if (rowTotal > 0 && rowMarked === rowTotal) lineWins[r] = true;
+      }
+      return { fullHouse: totalMarked === 15, lineWins, quickFive: totalMarked >= 5 };
+    }
+
+    // After calling a number, lock the first winning ticket for any newly won prize
+    async function awardWinnersIfNeeded(slot, drawData) {
+      const called = drawData.calledNumbers || [];
+      if (!called.length) return;
+      const calledSet = new Set(called);
+      const existingWinners = drawData.winners || {};
+
+      // Fetch all booked tickets for this draw, ordered by creation / ticketNumber
+      const q = query(collection(db, "tickets"), where("drawId", "==", slot));
+      const snap = await getDocs(q);
+      const tickets = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => {
+          const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+          const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+          return ta - tb || a.ticketNumber - b.ticketNumber;
+        });
+
+      const newWinners = { ...existingWinners };
+
+      for (const t of tickets) {
+        const grid = parseGrid(t.grid);
+        const { fullHouse, lineWins, quickFive } = checkTicketWins(grid, calledSet);
+
+        if (quickFive && !newWinners.quickFive) {
+          newWinners.quickFive = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
+        }
+        if (lineWins[0] && !newWinners.firstLine) {
+          newWinners.firstLine = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
+        }
+        if (lineWins[1] && !newWinners.secondLine) {
+          newWinners.secondLine = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
+        }
+        if (lineWins[2] && !newWinners.thirdLine) {
+          newWinners.thirdLine = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
+        }
+        if (fullHouse && !newWinners.fullHouse) {
+          newWinners.fullHouse = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
+        }
+      }
+
+      // Only update if something changed
+      const changed = Object.keys(newWinners).some(k => !existingWinners[k] && newWinners[k]);
+      if (changed) {
+        await updateDoc(doc(db, "draws", slot), { winners: newWinners });
+      }
+    }
 
     function startAutoCalling(slot, seq) {
       if (autoTimers[slot]) return;
       autoTimers[slot] = setInterval(async () => {
         const ref = doc(db, "draws", slot);
         try {
+          let updatedData = null;
           await runTransaction(db, async (tx) => {
             const s = await tx.get(ref);
             const data = s.data();
@@ -247,15 +325,24 @@
               return;
             }
             const num = seq[nextIdx];
-            tx.update(ref, {
+            updatedData = {
+              ...data,
               currentNumberIndex: nextIdx,
               calledNumbers: [...(data.calledNumbers || []), num]
+            };
+            tx.update(ref, {
+              currentNumberIndex: nextIdx,
+              calledNumbers: updatedData.calledNumbers
             });
           });
+
+          if (updatedData) {
+            await awardWinnersIfNeeded(slot, updatedData);
+          }
         } catch (e) {
           console.warn("Auto call error:", e);
         }
-      }, 5000); // Call next number every 5 seconds
+      }, 5000);
     }
 
     function listenDrawControls() {
@@ -287,7 +374,6 @@
           const drawTimeMs = d.drawTime?.toDate ? d.drawTime.toDate().getTime() : (d.drawTime ? new Date(d.drawTime).getTime() : 0);
           const timeReached = drawTimeMs > 0 && Date.now() >= drawTimeMs;
 
-          // Auto calling logic on admin page
           if (countdownTimers[slot]) { clearInterval(countdownTimers[slot]); delete countdownTimers[slot]; }
 
           if (d.status === "active" && picked && timeReached) {
@@ -295,6 +381,17 @@
           } else {
             if (autoTimers[slot]) { clearInterval(autoTimers[slot]); delete autoTimers[slot]; }
           }
+
+          const w = d.winners || {};
+          const winHtml = `
+            <div style="font-size:13px; margin:8px 0; background:#fff; padding:8px; border-radius:6px; border:1px solid #eee;">
+              <strong>Locked Winners:</strong><br>
+              Quick Five: ${w.quickFive ? '#' + w.quickFive.ticketNumber + ' (' + (w.quickFive.email || w.quickFive.uid) + ')' : '—'}<br>
+              First Line: ${w.firstLine ? '#' + w.firstLine.ticketNumber + ' (' + (w.firstLine.email || w.firstLine.uid) + ')' : '—'}<br>
+              Second Line: ${w.secondLine ? '#' + w.secondLine.ticketNumber + ' (' + (w.secondLine.email || w.secondLine.uid) + ')' : '—'}<br>
+              Third Line: ${w.thirdLine ? '#' + w.thirdLine.ticketNumber + ' (' + (w.thirdLine.email || w.thirdLine.uid) + ')' : '—'}<br>
+              Full House: ${w.fullHouse ? '#' + w.fullHouse.ticketNumber + ' (' + (w.fullHouse.email || w.fullHouse.uid) + ')' : '—'}
+            </div>`;
 
           const pills = called.slice(-15).map(n => `<span class="called-pill">${n}</span>`).join(" ");
 
@@ -315,6 +412,7 @@
             <p>First Number Picked: <strong>${picked ? "YES" : "NO"}</strong></p>
             <p>Last Called: <span class="big-num">${called[called.length - 1] ?? "-"}</span></p>
             <div class="called-list">${pills || "<span style='color:#888'>None yet</span>"}</div>
+            ${winHtml}
 
             <div style="margin-top:10px;">
               <label>Pick Starting Index (0–89) for First Number:</label>
@@ -341,7 +439,8 @@
               status: "active",
               firstNumberPicked: true,
               currentNumberIndex: startIndex,
-              calledNumbers: [firstNum]
+              calledNumbers: [firstNum],
+              winners: {}
             });
             alert(`First number ${firstNum} picked! Draw will auto-continue at draw time.`);
           };
