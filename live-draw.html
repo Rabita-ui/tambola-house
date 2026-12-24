@@ -10,6 +10,7 @@
     nav a { margin-left: 12px; text-decoration: none; color: #333; font-weight: 500; }
     .card { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
     .last-called { font-size: 28px; font-weight: bold; color: #16a34a; margin: 8px 0; }
+    .countdown { font-size: 20px; font-weight: bold; color: #d97706; margin: 10px 0; }
     .number-board { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-top: 12px; }
     .num { height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #e5e7eb; font-weight: 600; color: #374151; }
     .num.called { background: #16a34a; color: #fff; }
@@ -32,6 +33,11 @@
     .t-num.mine { background: #f59e0b; color: #fff; border-color: #b45309; }
     .legend { display: flex; gap: 14px; font-size: 13px; margin: 8px 0; flex-wrap: wrap; }
     .dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+    .modal-overlay.show { display: flex; }
+    .modal-content { background: #fff; padding: 24px; border-radius: 12px; max-width: 560px; width: 100%; text-align: center; position: relative; }
+    .modal-close { position: absolute; top: 10px; right: 14px; background: #ef4444; color: #fff; border: none; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -44,6 +50,7 @@
     <label for="drawSelect"><strong>Select Draw:</strong></label>
     <select id="drawSelect" style="padding:8px; margin-left:8px; border-radius:6px;"></select>
     <div class="prize-info" id="prizeInfo"></div>
+    <div class="countdown" id="countdown"></div>
     <div style="margin-top:14px;">
       <div>Last Called Number:</div>
       <div class="last-called" id="lastCalled">-</div>
@@ -60,7 +67,6 @@
       <span><span class="dot" style="background:#f59e0b;"></span>Your tickets</span>
     </div>
     <div class="ticket-grid-board" id="allTicketsBoard"></div>
-    <div id="previewArea"></div>
   </div>
 
   <div class="card">
@@ -68,17 +74,32 @@
     <div id="tickets">Loading...</div>
   </div>
 
+  <div class="modal-overlay" id="previewModal">
+    <div class="modal-content">
+      <button class="modal-close" id="modalCloseBtn">×</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
   <script type="module">
-    import { auth, db } from "./js/firebase-config.js";
+    import { auth, db, FIXED_SEQUENCE } from "./js/firebase-config.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { collection, onSnapshot, query, where, doc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { collection, onSnapshot, query, where, doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     let currentUser = null;
     let allTickets = [];
     let currentDrawId = null;
+    let currentDrawData = null;
     let unsubDraw = null;
     let calledSet = new Set();
     let latestNum = null;
+    let autoTimer = null;
+    let countdownTimer = null;
+
+    const modal = document.getElementById("previewModal");
+    const modalBody = document.getElementById("modalBody");
+    document.getElementById("modalCloseBtn").onclick = () => modal.classList.remove("show");
+    modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("show"); };
 
     onAuthStateChanged(auth, (user) => {
       currentUser = user;
@@ -95,7 +116,7 @@
       let opts = "";
       snap.forEach(d => {
         const data = d.data();
-        const tag = data.status === "active" ? "LIVE" : data.status;
+        const tag = data.status === "active" ? "ACTIVE" : data.status;
         opts += `<option value="${d.id}">${d.id} (${tag})</option>`;
       });
       sel.innerHTML = opts || `<option value="">No draws</option>`;
@@ -120,9 +141,13 @@
 
     function listenDraw(drawId) {
       if (unsubDraw) unsubDraw();
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+      if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+
       unsubDraw = onSnapshot(doc(db, "draws", drawId), (snap) => {
         const d = snap.data();
         if (!d) return;
+        currentDrawData = d;
 
         document.getElementById("prizeInfo").innerHTML = `
           <strong>Prizes:</strong>
@@ -151,126 +176,25 @@
 
         renderAllTicketsBoard();
         renderMyTickets();
+        updateAutoDrawLogic(d);
       });
     }
 
-    function checkTicketWins(grid) {
-      let totalMarked = 0;
-      const lineWins = [false, false, false];
+    function updateAutoDrawLogic(d) {
+      const drawTimeMs = d.drawTime?.toDate ? d.drawTime.toDate().getTime() : (d.drawTime ? new Date(d.drawTime).getTime() : 0);
+      const picked = d.firstNumberPicked ?? false;
+      const seq = d.sequence || FIXED_SEQUENCE;
+      const cdEl = document.getElementById("countdown");
 
-      for (let r = 0; r < 3; r++) {
-        let rowTotal = 0, rowMarked = 0;
-        for (let c = 0; c < 9; c++) {
-          const n = grid[r][c];
-          if (n !== null) {
-            rowTotal++;
-            if (calledSet.has(n)) {
-              rowMarked++;
-              totalMarked++;
-            }
-          }
-        }
-        if (rowTotal > 0 && rowMarked === rowTotal) lineWins[r] = true;
-      }
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+      if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
 
-      return {
-        fullHouse: totalMarked === 15,
-        lineWins,
-        quickFive: totalMarked >= 5
-      };
-    }
-
-    function getTicketForDraw(ticketNo) {
-      return allTickets.find(t => t.drawId === currentDrawId && Number(t.ticketNumber) === Number(ticketNo));
-    }
-
-    function renderAllTicketsBoard() {
-      const board = document.getElementById("allTicketsBoard");
-      if (!currentDrawId) {
-        board.innerHTML = `<p style="grid-column: 1/-1; color:#666;">Select a draw to view 300 tickets.</p>`;
+      if (!picked) {
+        cdEl.textContent = "⏳ Waiting for admin to pick the first number...";
         return;
       }
 
-      let html = "";
-      for (let i = 1; i <= 300; i++) {
-        const t = getTicketForDraw(i);
-        let cls = "t-num available";
-        if (t) cls = t.uid === currentUser?.uid ? "t-num mine" : "t-num booked";
-        html += `<div class="${cls}" data-no="${i}">${i}</div>`;
-      }
-      board.innerHTML = html;
-
-      board.querySelectorAll(".t-num").forEach(el => {
-        el.onclick = () => {
-          const no = Number(el.dataset.no);
-          const t = getTicketForDraw(no);
-          if (!t) {
-            document.getElementById("previewArea").innerHTML = `<p style="color:#666;">Ticket #${no} is available.</p>`;
-            return;
-          }
-          renderTicketPreview(t, no);
-        };
-      });
-    }
-
-    function renderTicketGridHtml(grid, showMarks = true) {
-      return grid.map(row =>
-        `<tr>${row.map(n => {
-          let cls = "";
-          if (showMarks && n !== null && calledSet.has(n)) {
-            cls = n === latestNum ? "latest" : "marked";
-          }
-          return `<td class="${cls}">${n ?? ""}</td>`;
-        }).join("")}</tr>`
-      ).join("");
-    }
-
-    function renderTicketPreview(t, ticketNo) {
-      const { fullHouse, lineWins, quickFive } = checkTicketWins(t.grid);
-      let badges = "";
-      if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
-      if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
-      if (lineWins[1]) badges += `<span class="badge badge-line">SECOND LINE!</span>`;
-      if (lineWins[2]) badges += `<span class="badge badge-line">THIRD LINE!</span>`;
-      if (quickFive) badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
-
-      document.getElementById("previewArea").innerHTML = `
-        <div class="ticket-box">
-          <div class="ticket-meta">
-            <strong>Preview — Ticket #${ticketNo}</strong> | Draw: ${t.drawId} | Owner: ${t.uid === currentUser?.uid ? "You" : (t.email || "User")} ${badges}
-          </div>
-          <table>${renderTicketGridHtml(t.grid, true)}</table>
-        </div>`;
-    }
-
-    function renderMyTickets() {
-      const container = document.getElementById("tickets");
-      if (!currentUser) return;
-      const relevant = allTickets
-        .filter(t => t.uid === currentUser.uid && t.drawId === currentDrawId)
-        .sort((a, b) => a.ticketNumber - b.ticketNumber);
-
-      if (!relevant.length) {
-        container.textContent = "No tickets booked for this draw.";
-        return;
-      }
-
-      container.innerHTML = relevant.map(t => {
-        const { fullHouse, lineWins, quickFive } = checkTicketWins(t.grid);
-        let badges = "";
-        if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
-        if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
-        if (lineWins[1]) badges += `<span class="badge badge-line">SECOND LINE!</span>`;
-        if (lineWins[2]) badges += `<span class="badge badge-line">THIRD LINE!</span>`;
-        if (quickFive) badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
-
-        return `
-          <div class="ticket-box">
-            <div class="ticket-meta"><strong>Draw:</strong> ${t.drawId} | <strong>Ticket #:</strong> ${t.ticketNumber} ${badges}</div>
-            <table>${renderTicketGridHtml(t.grid, true)}</table>
-          </div>`;
-      }).join("");
-    }
-  </script>
-</body>
-</html>
+      const tick = () => {
+        const now = Date.now();
+        if (drawTimeMs > 0 && now < drawTimeMs) {
+          const diff = Math
