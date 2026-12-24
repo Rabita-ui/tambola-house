@@ -192,15 +192,12 @@
       const drawTimeVal = document.getElementById("drawTimeInput").value;
       const drawTimeTs = drawTimeVal ? new Date(drawTimeVal) : new Date();
 
-      // Generate 300 pre-defined tickets if not already present
+      // Always ensure 300 tickets pool exists and is valid
       let ticketPool = existing?.ticketPool;
-      if (!Array.isArray(ticketPool) || ticketPool.length !== 300) {
+      if (!Array.isArray(ticketPool) || ticketPool.length !== 300 || !ticketPool[0]?.[0]) {
         msg.style.color = "#2563eb";
         msg.textContent = "Generating 300 tickets...";
-        ticketPool = [];
-        for (let i = 0; i < 300; i++) {
-          ticketPool.push(generateTicketGrid());
-        }
+        ticketPool = Array.from({ length: 300 }, () => generateTicketGrid());
       }
 
       const payload = {
@@ -223,7 +220,7 @@
 
       await setDoc(doc(db, "draws", slot), payload, { merge: true });
       msg.style.color = "#16a34a";
-      msg.textContent = `${slot} saved, activated & 300 tickets ready!`;
+      msg.textContent = `${slot} saved & 300 tickets ready! Now pick first number below.`;
     };
 
     document.getElementById("resetDrawBtn").onclick = async () => {
@@ -233,7 +230,7 @@
         currentNumberIndex: -1,
         firstNumberPicked: false
       });
-      alert(`${slot} called numbers & first pick reset.`);
+      alert(`${slot} reset. Pick first number when ready.`);
     };
 
     function listenDrawControls() {
@@ -275,7 +272,7 @@
           } else if (d.status === "active" && picked && !timeReached) {
             statusBadge = `<span class="status-badge status-waiting">WAITING FOR TIME</span>`;
           } else if (d.status === "active" && !picked) {
-            statusBadge = `<span class="status-badge status-waiting">PICK FIRST NUMBER</span>`;
+            statusBadge = `<span class="status-badge status-waiting">PICK FIRST NUMBER TO START</span>`;
           }
 
           inner.innerHTML = `
@@ -294,7 +291,7 @@
               Quick Five ${d.prizeQuickFive || "-"}
             </p>
             <p>Draw Time: <strong>${drawTimeMs ? new Date(drawTimeMs).toLocaleString() : "-"}</strong></p>
-            <p>First Number Picked: <strong>${picked ? "YES (Draw will auto-run at Draw Time)" : "NO"}</strong></p>
+            <p>First Number Picked: <strong>${picked ? "YES" : "NO"}</strong></p>
             <p>Last Called: <span class="big-num">${called[called.length - 1] ?? "-"}</span></p>
             <div class="called-list">${pills || "<span style='color:#888'>None yet</span>"}</div>
 
@@ -328,6 +325,7 @@
               currentNumberIndex: startIndex,
               calledNumbers: [firstNum]
             });
+            alert(`First number ${firstNum} picked! Draw will auto-continue at draw time.`);
           };
 
           document.getElementById(`deactivate-${slot}`).onclick = () => {
