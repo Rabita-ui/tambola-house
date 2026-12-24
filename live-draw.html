@@ -27,14 +27,12 @@
     .badge-quick { background: #9333ea; color: #fff; }
     .prize-info { background: #eff6ff; padding: 10px; border-radius: 6px; margin: 10px 0; font-size: 14px; }
     .ticket-grid-board { display: grid; grid-template-columns: repeat(15, 1fr); gap: 6px; margin: 12px 0; }
-    .t-num { height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: 600; font-size: 12px; cursor: pointer; border: 2px solid transparent; transition: transform 0.15s ease; }
-    .t-num:hover { transform: scale(1.08); }
+    .t-num { height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: 600; font-size: 12px; cursor: pointer; border: 2px solid transparent; }
     .t-num.available { background: #e5e7eb; color: #374151; }
     .t-num.booked { background: #16a34a; color: #fff; }
     .t-num.mine { background: #f59e0b; color: #fff; border-color: #b45309; }
     .legend { display: flex; gap: 14px; font-size: 13px; margin: 8px 0; flex-wrap: wrap; }
     .dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
-
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; backdrop-filter: blur(3px); }
     .modal-overlay.show { display: flex; animation: fadeIn 0.2s ease; }
     .modal-content { background: #fff; padding: 25px; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.35); max-width: 560px; width: 100%; position: relative; animation: zoomPop 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28); text-align: center; }
@@ -90,7 +88,7 @@
     import { auth, db, FIXED_SEQUENCE } from "./js/firebase-config.js";
     import { TICKETS_300 } from "./js/tickets-data.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { collection, onSnapshot, doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { collection, onSnapshot, doc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     let currentUser = null;
     let allTickets = [];
@@ -99,7 +97,6 @@
     let unsubDraw = null;
     let calledSet = new Set();
     let latestNum = null;
-    let autoTimer = null;
     let countdownTimer = null;
 
     const modal = document.getElementById("previewModal");
@@ -107,7 +104,6 @@
     document.getElementById("modalCloseBtn").onclick = () => modal.classList.remove("show");
     modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("show"); };
 
-    // Parse grid safely (supports both JSON string and 2D array)
     function parseGrid(grid) {
       if (typeof grid === "string") {
         try { return JSON.parse(grid); } catch { return []; }
@@ -155,7 +151,6 @@
 
     function listenDraw(drawId) {
       if (unsubDraw) unsubDraw();
-      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
       if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
 
       unsubDraw = onSnapshot(doc(db, "draws", drawId), (snap) => {
@@ -190,17 +185,15 @@
 
         renderAllTicketsBoard();
         renderMyTickets();
-        updateAutoDrawLogic(d);
+        updateCountdownDisplay(d);
       });
     }
 
-    function updateAutoDrawLogic(d) {
+    function updateCountdownDisplay(d) {
       const drawTimeMs = d.drawTime?.toDate ? d.drawTime.toDate().getTime() : (d.drawTime ? new Date(d.drawTime).getTime() : 0);
       const picked = d.firstNumberPicked ?? false;
-      const seq = d.sequence || FIXED_SEQUENCE;
       const cdEl = document.getElementById("countdown");
 
-      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
       if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
 
       if (d.status !== "active") {
@@ -222,41 +215,13 @@
           const s = String(diff % 60).padStart(2, "0");
           cdEl.textContent = `⏱ Draw starts in ${h}:${m}:${s}`;
         } else {
-          cdEl.textContent = "🔴 LIVE — Auto-calling numbers every 5s";
-          startAutoCalling(d.id, seq);
+          cdEl.textContent = "🔴 LIVE — Admin is calling numbers";
         }
       };
       tick();
       if (drawTimeMs > 0 && Date.now() < drawTimeMs) {
         countdownTimer = setInterval(tick, 1000);
       }
-    }
-
-    function startAutoCalling(drawId, seq) {
-      if (autoTimer) return;
-      autoTimer = setInterval(async () => {
-        const ref = doc(db, "draws", drawId);
-        try {
-          await runTransaction(db, async (tx) => {
-            const s = await tx.get(ref);
-            const data = s.data();
-            if (!data || data.status !== "active" || !data.firstNumberPicked) return;
-            const nextIdx = (data.currentNumberIndex ?? -1) + 1;
-            if (nextIdx >= seq.length) {
-              clearInterval(autoTimer);
-              autoTimer = null;
-              return;
-            }
-            const num = seq[nextIdx];
-            tx.update(ref, {
-              currentNumberIndex: nextIdx,
-              calledNumbers: [...(data.calledNumbers || []), num]
-            });
-          });
-        } catch (e) {
-          console.warn("Auto call error:", e);
-        }
-      }, 5000);
     }
 
     function checkTicketWins(grid) {
