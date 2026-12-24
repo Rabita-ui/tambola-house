@@ -27,17 +27,23 @@
     .badge-quick { background: #9333ea; color: #fff; }
     .prize-info { background: #eff6ff; padding: 10px; border-radius: 6px; margin: 10px 0; font-size: 14px; }
     .ticket-grid-board { display: grid; grid-template-columns: repeat(15, 1fr); gap: 6px; margin: 12px 0; }
-    .t-num { height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: 600; font-size: 12px; cursor: pointer; border: 2px solid transparent; }
+    .t-num { height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: 600; font-size: 12px; cursor: pointer; border: 2px solid transparent; transition: transform 0.15s ease; }
+    .t-num:hover { transform: scale(1.08); }
     .t-num.available { background: #e5e7eb; color: #374151; }
     .t-num.booked { background: #16a34a; color: #fff; }
     .t-num.mine { background: #f59e0b; color: #fff; border-color: #b45309; }
     .legend { display: flex; gap: 14px; font-size: 13px; margin: 8px 0; flex-wrap: wrap; }
     .dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
 
-    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-    .modal-overlay.show { display: flex; }
-    .modal-content { background: #fff; padding: 24px; border-radius: 12px; max-width: 560px; width: 100%; text-align: center; position: relative; }
-    .modal-close { position: absolute; top: 10px; right: 14px; background: #ef4444; color: #fff; border: none; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; cursor: pointer; }
+    /* FLASH MODAL PREVIEW */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; backdrop-filter: blur(3px); }
+    .modal-overlay.show { display: flex; animation: fadeIn 0.2s ease; }
+    .modal-content { background: #fff; padding: 25px; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.35); max-width: 560px; width: 100%; position: relative; animation: zoomPop 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28); text-align: center; }
+    .modal-close { position: absolute; top: 10px; right: 14px; background: #ef4444; color: #fff; border: none; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; font-weight: bold; cursor: pointer; line-height: 34px; }
+    .modal-ticket-table { margin: 15px auto; border-collapse: collapse; }
+    .modal-ticket-table td { width: 48px; height: 48px; font-size: 17px; border: 2px solid #d1d5db; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes zoomPop { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
   </style>
 </head>
 <body>
@@ -74,6 +80,7 @@
     <div id="tickets">Loading...</div>
   </div>
 
+  <!-- FLASH PREVIEW MODAL -->
   <div class="modal-overlay" id="previewModal">
     <div class="modal-content">
       <button class="modal-close" id="modalCloseBtn">×</button>
@@ -83,8 +90,9 @@
 
   <script type="module">
     import { auth, db, FIXED_SEQUENCE } from "./js/firebase-config.js";
+    import { TICKETS_300 } from "./js/tickets-data.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { collection, onSnapshot, query, where, doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { collection, onSnapshot, doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     let currentUser = null;
     let allTickets = [];
@@ -189,6 +197,11 @@
       if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
       if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
 
+      if (d.status !== "active") {
+        cdEl.textContent = "Draw is inactive.";
+        return;
+      }
+
       if (!picked) {
         cdEl.textContent = "⏳ Waiting for admin to pick the first number...";
         return;
@@ -283,12 +296,7 @@
         el.onclick = () => {
           const no = Number(el.dataset.no);
           const t = getTicketForDraw(no);
-          const grid = t ? t.grid : (currentDrawData?.ticketPool?.[no - 1] || null);
-          if (!grid) {
-            document.getElementById("modalBody").innerHTML = `<h3>Ticket #${no}</h3><p>Available — No preview generated yet.</p>`;
-            modal.classList.add("show");
-            return;
-          }
+          const grid = t ? t.grid : TICKETS_300[no - 1];
           openLivePreviewModal(no, t, grid);
         };
       });
@@ -322,7 +330,7 @@
       modalBody.innerHTML = `
         <h3>🎟 Ticket #${ticketNo} — ${owner}</h3>
         <div style="margin: 6px 0;">${badges}</div>
-        <table style="margin: 12px auto; border-collapse: collapse;">${renderTicketGridHtml(grid, true)}</table>
+        <table class="modal-ticket-table">${renderTicketGridHtml(grid, true)}</table>
       `;
       modal.classList.add("show");
     }
