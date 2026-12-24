@@ -197,4 +197,164 @@
       const tick = () => {
         const now = Date.now();
         if (drawTimeMs > 0 && now < drawTimeMs) {
-          const diff = Math
+          const diff = Math.floor((drawTimeMs - now) / 1000);
+          const h = String(Math.floor(diff / 3600)).padStart(2, "0");
+          const m = String(Math.floor((diff % 3600) / 60)).padStart(2, "0");
+          const s = String(diff % 60).padStart(2, "0");
+          cdEl.textContent = `⏱ Draw starts in ${h}:${m}:${s}`;
+        } else {
+          cdEl.textContent = "🔴 LIVE — Auto-calling numbers every 5s";
+          startAutoCalling(d.id, seq);
+        }
+      };
+      tick();
+      if (drawTimeMs > 0 && Date.now() < drawTimeMs) {
+        countdownTimer = setInterval(tick, 1000);
+      }
+    }
+
+    function startAutoCalling(drawId, seq) {
+      if (autoTimer) return;
+      autoTimer = setInterval(async () => {
+        const ref = doc(db, "draws", drawId);
+        try {
+          await runTransaction(db, async (tx) => {
+            const s = await tx.get(ref);
+            const data = s.data();
+            if (!data || data.status !== "active" || !data.firstNumberPicked) return;
+            const nextIdx = (data.currentNumberIndex ?? -1) + 1;
+            if (nextIdx >= seq.length) {
+              clearInterval(autoTimer);
+              autoTimer = null;
+              return;
+            }
+            const num = seq[nextIdx];
+            tx.update(ref, {
+              currentNumberIndex: nextIdx,
+              calledNumbers: [...(data.calledNumbers || []), num]
+            });
+          });
+        } catch (e) {
+          console.warn("Auto call error:", e);
+        }
+      }, 5000);
+    }
+
+    function checkTicketWins(grid) {
+      let totalMarked = 0;
+      const lineWins = [false, false, false];
+      for (let r = 0; r < 3; r++) {
+        let rowTotal = 0, rowMarked = 0;
+        for (let c = 0; c < 9; c++) {
+          const n = grid[r][c];
+          if (n !== null) {
+            rowTotal++;
+            if (calledSet.has(n)) {
+              rowMarked++;
+              totalMarked++;
+            }
+          }
+        }
+        if (rowTotal > 0 && rowMarked === rowTotal) lineWins[r] = true;
+      }
+      return { fullHouse: totalMarked === 15, lineWins, quickFive: totalMarked >= 5 };
+    }
+
+    function getTicketForDraw(ticketNo) {
+      return allTickets.find(t => t.drawId === currentDrawId && Number(t.ticketNumber) === Number(ticketNo));
+    }
+
+    function renderAllTicketsBoard() {
+      const board = document.getElementById("allTicketsBoard");
+      if (!currentDrawId) {
+        board.innerHTML = `<p style="grid-column: 1/-1; color:#666;">Select a draw to view 300 tickets.</p>`;
+        return;
+      }
+      let html = "";
+      for (let i = 1; i <= 300; i++) {
+        const t = getTicketForDraw(i);
+        let cls = "t-num available";
+        if (t) cls = t.uid === currentUser?.uid ? "t-num mine" : "t-num booked";
+        html += `<div class="${cls}" data-no="${i}">${i}</div>`;
+      }
+      board.innerHTML = html;
+
+      board.querySelectorAll(".t-num").forEach(el => {
+        el.onclick = () => {
+          const no = Number(el.dataset.no);
+          const t = getTicketForDraw(no);
+          const grid = t ? t.grid : (currentDrawData?.ticketPool?.[no - 1] || null);
+          if (!grid) {
+            document.getElementById("modalBody").innerHTML = `<h3>Ticket #${no}</h3><p>Available — No preview generated yet.</p>`;
+            modal.classList.add("show");
+            return;
+          }
+          openLivePreviewModal(no, t, grid);
+        };
+      });
+    }
+
+    function renderTicketGridHtml(grid, showMarks = true) {
+      return grid.map(row =>
+        `<tr>${row.map(n => {
+          let cls = "";
+          if (showMarks && n !== null && calledSet.has(n)) {
+            cls = n === latestNum ? "latest" : "marked";
+          }
+          return `<td class="${cls}">${n ?? ""}</td>`;
+        }).join("")}</tr>`
+      ).join("");
+    }
+
+    function openLivePreviewModal(ticketNo, bookedTicket, grid) {
+      const { fullHouse, lineWins, quickFive } = checkTicketWins(grid);
+      let badges = "";
+      if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
+      if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
+      if (lineWins[1]) badges += `<span class="badge badge-line">SECOND LINE!</span>`;
+      if (lineWins[2]) badges += `<span class="badge badge-line">THIRD LINE!</span>`;
+      if (quickFive) badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
+
+      const owner = bookedTicket
+        ? (bookedTicket.uid === currentUser?.uid ? "You" : (bookedTicket.email || "Another player"))
+        : "Available (Unbooked)";
+
+      modalBody.innerHTML = `
+        <h3>🎟 Ticket #${ticketNo} — ${owner}</h3>
+        <div style="margin: 6px 0;">${badges}</div>
+        <table style="margin: 12px auto; border-collapse: collapse;">${renderTicketGridHtml(grid, true)}</table>
+      `;
+      modal.classList.add("show");
+    }
+
+    function renderMyTickets() {
+      const container = document.getElementById("tickets");
+      if (!currentUser) return;
+      const relevant = allTickets
+        .filter(t => t.uid === currentUser.uid && t.drawId === currentDrawId)
+        .sort((a, b) => a.ticketNumber - b.ticketNumber);
+
+      if (!relevant.length) {
+        container.textContent = "No tickets booked for this draw.";
+        return;
+      }
+
+      container.innerHTML = relevant.map(t => {
+        const { fullHouse, lineWins, quickFive } = checkTicketWins(t.grid);
+        let badges = "";
+        if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
+        if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
+        if (lineWins[1]) badges += `<span class="badge badge-line">SECOND LINE!</span>`;
+        if (lineWins[2]) badges += `<span class="badge badge-line">THIRD LINE!</span>`;
+        if (quickFive) badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
+
+        return `
+          <div class="ticket-box">
+            <div class="ticket-meta"><strong>Draw:</strong> ${t.drawId} | <strong>Ticket #:</strong> ${t.ticketNumber} ${badges}</div>
+            <table>${renderTicketGridHtml(t.grid, true)}</table>
+          </div>`;
+      }).join("");
+    }
+  </script>
+</body>
+</html>
