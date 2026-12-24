@@ -26,11 +26,13 @@
     .badge-line { background: #2563eb; color: #fff; }
     .badge-quick { background: #9333ea; color: #fff; }
     .prize-info { background: #eff6ff; padding: 10px; border-radius: 6px; margin: 10px 0; font-size: 14px; }
+    .winners-panel { background: #fefce8; border: 1px solid #fde047; padding: 12px; border-radius: 8px; margin: 10px 0; font-size: 14px; }
     .ticket-grid-board { display: grid; grid-template-columns: repeat(15, 1fr); gap: 6px; margin: 12px 0; }
     .t-num { height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: 600; font-size: 12px; cursor: pointer; border: 2px solid transparent; }
     .t-num.available { background: #e5e7eb; color: #374151; }
     .t-num.booked { background: #16a34a; color: #fff; }
     .t-num.mine { background: #f59e0b; color: #fff; border-color: #b45309; }
+    .t-num.winner { box-shadow: 0 0 0 2px #ef4444; }
     .legend { display: flex; gap: 14px; font-size: 13px; margin: 8px 0; flex-wrap: wrap; }
     .dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; backdrop-filter: blur(3px); }
@@ -53,6 +55,7 @@
     <label for="drawSelect"><strong>Select Draw:</strong></label>
     <select id="drawSelect" style="padding:8px; margin-left:8px; border-radius:6px;"></select>
     <div class="prize-info" id="prizeInfo"></div>
+    <div class="winners-panel" id="winnersPanel"></div>
     <div class="countdown" id="countdown"></div>
     <div style="margin-top:14px;">
       <div>Last Called Number:</div>
@@ -68,6 +71,7 @@
       <span><span class="dot" style="background:#e5e7eb;border:1px solid #ccc;"></span>Available</span>
       <span><span class="dot" style="background:#16a34a;"></span>Booked by others</span>
       <span><span class="dot" style="background:#f59e0b;"></span>Your tickets</span>
+      <span><span class="dot" style="background:#ef4444;"></span>Prize Winner</span>
     </div>
     <div class="ticket-grid-board" id="allTicketsBoard"></div>
   </div>
@@ -167,6 +171,17 @@
           Quick Five: <b>${d.prizeQuickFive ?? "-"}</b>
         `;
 
+        const w = d.winners || {};
+        const win = (item) => item ? `#${item.ticketNumber} (${item.email || item.uid})` : "Not won yet";
+        document.getElementById("winnersPanel").innerHTML = `
+          <strong>🏆 Locked Winners (First Only):</strong><br>
+          Quick Five: <b>${win(w.quickFive)}</b> |
+          First Line: <b>${win(w.firstLine)}</b> |
+          Second Line: <b>${win(w.secondLine)}</b> |
+          Third Line: <b>${win(w.thirdLine)}</b> |
+          Full House: <b>${win(w.fullHouse)}</b>
+        `;
+
         const called = d.calledNumbers || [];
         calledSet = new Set(called);
         latestNum = called.length ? called[called.length - 1] : null;
@@ -224,24 +239,26 @@
       }
     }
 
-    function checkTicketWins(grid) {
-      let totalMarked = 0;
-      const lineWins = [false, false, false];
-      for (let r = 0; r < 3; r++) {
-        let rowTotal = 0, rowMarked = 0;
-        for (let c = 0; c < 9; c++) {
-          const n = grid[r][c];
-          if (n !== null) {
-            rowTotal++;
-            if (calledSet.has(n)) {
-              rowMarked++;
-              totalMarked++;
-            }
-          }
-        }
-        if (rowTotal > 0 && rowMarked === rowTotal) lineWins[r] = true;
-      }
-      return { fullHouse: totalMarked === 15, lineWins, quickFive: totalMarked >= 5 };
+    function isWinnerTicket(ticketNo, winners) {
+      if (!winners) return false;
+      return ["quickFive", "firstLine", "secondLine", "thirdLine", "fullHouse"]
+        .some(k => winners[k] && Number(winners[k].ticketNumber) === Number(ticketNo));
+    }
+
+    function getWinnerBadgesForTicket(ticketNo, winners) {
+      if (!winners) return "";
+      let badges = "";
+      if (winners.quickFive && Number(winners.quickFive.ticketNumber) === Number(ticketNo))
+        badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
+      if (winners.firstLine && Number(winners.firstLine.ticketNumber) === Number(ticketNo))
+        badges += `<span class="badge badge-line">FIRST LINE!</span>`;
+      if (winners.secondLine && Number(winners.secondLine.ticketNumber) === Number(ticketNo))
+        badges += `<span class="badge badge-line">SECOND LINE!</span>`;
+      if (winners.thirdLine && Number(winners.thirdLine.ticketNumber) === Number(ticketNo))
+        badges += `<span class="badge badge-line">THIRD LINE!</span>`;
+      if (winners.fullHouse && Number(winners.fullHouse.ticketNumber) === Number(ticketNo))
+        badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
+      return badges;
     }
 
     function getTicketForDraw(ticketNo) {
@@ -254,11 +271,13 @@
         board.innerHTML = `<p style="grid-column: 1/-1; color:#666;">Select a draw to view 300 tickets.</p>`;
         return;
       }
+      const winners = currentDrawData?.winners || {};
       let html = "";
       for (let i = 1; i <= 300; i++) {
         const t = getTicketForDraw(i);
         let cls = "t-num available";
         if (t) cls = t.uid === currentUser?.uid ? "t-num mine" : "t-num booked";
+        if (isWinnerTicket(i, winners)) cls += " winner";
         html += `<div class="${cls}" data-no="${i}">${i}</div>`;
       }
       board.innerHTML = html;
@@ -286,13 +305,8 @@
     }
 
     function openLivePreviewModal(ticketNo, bookedTicket, grid) {
-      const { fullHouse, lineWins, quickFive } = checkTicketWins(grid);
-      let badges = "";
-      if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
-      if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
-      if (lineWins[1]) badges += `<span class="badge badge-line">SECOND LINE!</span>`;
-      if (lineWins[2]) badges += `<span class="badge badge-line">THIRD LINE!</span>`;
-      if (quickFive) badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
+      const winners = currentDrawData?.winners || {};
+      const badges = getWinnerBadgesForTicket(ticketNo, winners);
 
       const owner = bookedTicket
         ? (bookedTicket.uid === currentUser?.uid ? "You" : (bookedTicket.email || "Another player"))
@@ -318,16 +332,10 @@
         return;
       }
 
+      const winners = currentDrawData?.winners || {};
       container.innerHTML = relevant.map(t => {
         const grid = parseGrid(t.grid);
-        const { fullHouse, lineWins, quickFive } = checkTicketWins(grid);
-        let badges = "";
-        if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
-        if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
-        if (lineWins[1]) badges += `<span class="badge badge-line">SECOND LINE!</span>`;
-        if (lineWins[2]) badges += `<span class="badge badge-line">THIRD LINE!</span>`;
-        if (quickFive) badges += `<span class="badge badge-quick">QUICK FIVE!</span>`;
-
+        const badges = getWinnerBadgesForTicket(t.ticketNumber, winners);
         return `
           <div class="ticket-box">
             <div class="ticket-meta"><strong>Draw:</strong> ${t.drawId} | <strong>Ticket #:</strong> ${t.ticketNumber} ${badges}</div>
