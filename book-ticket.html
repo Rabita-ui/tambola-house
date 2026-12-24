@@ -83,10 +83,9 @@
     import { auth, db } from "./js/firebase-config.js";
     import { TICKETS_300 } from "./js/tickets-data.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { collection, onSnapshot, doc, runTransaction, serverTimestamp, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { collection, onSnapshot, doc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     let currentUser = null;
-    let isAdminUser = false;
     let currentDrawId = null;
     let currentDrawData = null;
     let allTickets = [];
@@ -106,14 +105,9 @@
       return grid;
     }
 
-    onAuthStateChanged(auth, async (user) => {
+    onAuthStateChanged(auth, (user) => {
       if (!user) return window.location.href = "login.html";
       currentUser = user;
-
-      // Check if user is admin
-      const adminSnap = await getDoc(doc(db, "settings", "admin"));
-      const admins = adminSnap.data()?.adminUids || [];
-      isAdminUser = admins.includes(user.email) || admins.includes(user.uid);
 
       onSnapshot(doc(db, "users", user.uid), (snap) => {
         document.getElementById("balance").textContent = snap.data()?.tokenBalance ?? 0;
@@ -198,12 +192,8 @@
 
       let statusHtml = "", actionHtml = "";
       if (!booked) {
-        if (isAdminUser) {
-          statusHtml = `<div class="modal-status" style="color:#16a34a;">Available — Price: ${price} tokens</div>`;
-          actionHtml = `<button id="confirmBookBtn">Confirm & Book Ticket #${ticketNo}</button>`;
-        } else {
-          statusHtml = `<div class="modal-status" style="color:#dc2626;">Only Admin account can book tickets.</div>`;
-        }
+        statusHtml = `<div class="modal-status" style="color:#16a34a;">Available — Price: ${price} tokens</div>`;
+        actionHtml = `<button id="confirmBookBtn">Confirm & Book Ticket #${ticketNo}</button>`;
       } else if (booked.uid === currentUser?.uid) {
         statusHtml = `<div class="modal-status" style="color:#b45309;">✅ You already own this ticket</div>`;
       } else {
@@ -254,11 +244,7 @@
     async function bookSpecificTicket(ticketNo) {
       const msg = document.getElementById("msg");
       msg.textContent = "";
-      if (!currentDrawId || !isAdminUser) {
-        msg.style.color = "#dc2626";
-        msg.textContent = "Only Admin account can book tickets.";
-        return;
-      }
+      if (!currentDrawId) return;
 
       const drawRef = doc(db, "draws", currentDrawId);
       const userRef = doc(db, "users", currentUser.uid);
