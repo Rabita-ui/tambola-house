@@ -98,6 +98,14 @@
     document.getElementById("modalCloseBtn").onclick = () => modal.classList.remove("show");
     modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("show"); };
 
+    // Helper to parse grid whether it's a JSON string or 2D array
+    function parseGrid(grid) {
+      if (typeof grid === "string") {
+        try { return JSON.parse(grid); } catch { return []; }
+      }
+      return grid;
+    }
+
     onAuthStateChanged(auth, (user) => {
       if (!user) return window.location.href = "login.html";
       currentUser = user;
@@ -155,7 +163,6 @@
         board.innerHTML = `<p style="grid-column: 1/-1; color:#666;">Select an active draw to view 300 tickets.</p>`;
         return;
       }
-
       let html = "";
       for (let i = 1; i <= 300; i++) {
         const t = getBookedTicketForDraw(i);
@@ -178,7 +185,7 @@
 
     function openTicketModal(ticketNo) {
       const booked = getBookedTicketForDraw(ticketNo);
-      const grid = booked ? booked.grid : TICKETS_300[ticketNo - 1];
+      const grid = booked ? parseGrid(booked.grid) : TICKETS_300[ticketNo - 1];
       const rows = grid.map(row => `<tr>${row.map(n => `<td>${n ?? ""}</td>`).join("")}</tr>`).join("");
       const price = currentDrawData?.ticketPrice ?? 10;
 
@@ -226,7 +233,8 @@
       }
 
       container.innerHTML = mine.map(t => {
-        const rows = t.grid.map(row => `<tr>${row.map(n => `<td>${n ?? ""}</td>`).join("")}</tr>`).join("");
+        const grid = parseGrid(t.grid);
+        const rows = grid.map(row => `<tr>${row.map(n => `<td>${n ?? ""}</td>`).join("")}</tr>`).join("");
         return `<div class="ticket-box">
           <div class="ticket-meta"><strong>Draw:</strong> ${t.drawId} | <strong>Ticket #:</strong> ${t.ticketNumber}</div>
           <table>${rows}</table>
@@ -266,7 +274,7 @@
             uid: currentUser.uid,
             email: currentUser.email,
             ticketNumber: ticketNo,
-            grid: grid,
+            grid: JSON.stringify(grid), // ✅ Store as JSON string (Firestore does not allow nested arrays)
             markedNumbers: [],
             createdAt: serverTimestamp()
           });
