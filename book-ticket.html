@@ -83,9 +83,10 @@
     import { auth, db } from "./js/firebase-config.js";
     import { TICKETS_300 } from "./js/tickets-data.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { collection, onSnapshot, doc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { collection, onSnapshot, doc, runTransaction, serverTimestamp, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     let currentUser = null;
+    let isAdminUser = false;
     let currentDrawId = null;
     let currentDrawData = null;
     let allTickets = [];
@@ -98,7 +99,6 @@
     document.getElementById("modalCloseBtn").onclick = () => modal.classList.remove("show");
     modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("show"); };
 
-    // Helper to parse grid whether it's a JSON string or 2D array
     function parseGrid(grid) {
       if (typeof grid === "string") {
         try { return JSON.parse(grid); } catch { return []; }
@@ -106,9 +106,14 @@
       return grid;
     }
 
-    onAuthStateChanged(auth, (user) => {
+    onAuthStateChanged(auth, async (user) => {
       if (!user) return window.location.href = "login.html";
       currentUser = user;
+
+      // Check if user is admin
+      const adminSnap = await getDoc(doc(db, "settings", "admin"));
+      const admins = adminSnap.data()?.adminUids || [];
+      isAdminUser = admins.includes(user.email) || admins.includes(user.uid);
 
       onSnapshot(doc(db, "users", user.uid), (snap) => {
         document.getElementById("balance").textContent = snap.data()?.tokenBalance ?? 0;
@@ -193,8 +198,12 @@
 
       let statusHtml = "", actionHtml = "";
       if (!booked) {
-        statusHtml = `<div class="modal-status" style="color:#16a34a;">Available — Price: ${price} tokens</div>`;
-        actionHtml = `<button id="confirmBookBtn">Confirm & Book Ticket #${ticketNo}</button>`;
+        if (isAdminUser) {
+          statusHtml = `<div class="modal-status" style="color:#16a34a;">Available — Price: ${price} tokens</div>`;
+          actionHtml = `<button id="confirmBookBtn">Confirm & Book Ticket #${ticketNo}</button>`;
+        } else {
+          statusHtml = `<div class="modal-status" style="color:#dc2626;">Only Admin account can book tickets.</div>`;
+        }
       } else if (booked.uid === currentUser?.uid) {
         statusHtml = `<div class="modal-status" style="color:#b45309;">✅ You already own this ticket</div>`;
       } else {
@@ -245,7 +254,11 @@
     async function bookSpecificTicket(ticketNo) {
       const msg = document.getElementById("msg");
       msg.textContent = "";
-      if (!currentDrawId) return;
+      if (!currentDrawId || !isAdminUser) {
+        msg.style.color = "#dc2626";
+        msg.textContent = "Only Admin account can book tickets.";
+        return;
+      }
 
       const drawRef = doc(db, "draws", currentDrawId);
       const userRef = doc(db, "users", currentUser.uid);
@@ -274,7 +287,7 @@
             uid: currentUser.uid,
             email: currentUser.email,
             ticketNumber: ticketNo,
-            grid: JSON.stringify(grid), // ✅ Store as JSON string (Firestore does not allow nested arrays)
+            grid: JSON.stringify(grid),
             markedNumbers: [],
             createdAt: serverTimestamp()
           });
