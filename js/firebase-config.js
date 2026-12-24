@@ -15,7 +15,7 @@ export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 
-// Fixed 90-number sequence for all draws (1 to 90)
+// Fixed 90-number sequence (1 to 90)
 export const FIXED_SEQUENCE = [
   47, 12, 83, 5, 61, 29, 74, 38, 16, 53,
   68, 24, 7, 80, 43, 19, 66, 32, 88, 9,
@@ -28,32 +28,33 @@ export const FIXED_SEQUENCE = [
   54, 42, 78, 1, 67, 46, 72, 85, 50, 75
 ];
 
-// Generate a valid 3x9 Tambola ticket (15 numbers total, 5 per row)
+// Safe valid 3x9 Tambola ticket generator (15 numbers, 5 per row)
 export function generateTicketGrid() {
   const grid = Array.from({ length: 3 }, () => Array(9).fill(null));
-  
-  const cols = Array.from({ length: 9 }, (_, c) => {
+  const colSlots = [2, 2, 1, 2, 1, 2, 1, 2, 2]; // sums to 15
+  const rowCounts = [0, 0, 0];
+
+  for (let c = 0; c < 9; c++) {
     const min = c * 10 + 1;
     const max = c === 8 ? 90 : min + 9;
     const nums = [];
-    while (nums.length < 3) {
+    while (nums.length < colSlots[c]) {
       const n = Math.floor(Math.random() * (max - min + 1)) + min;
       if (!nums.includes(n)) nums.push(n);
     }
-    return nums.sort((a, b) => a - b);
-  });
+    nums.sort((a, b) => a - b);
 
-  const colSlots = [2, 2, 1, 2, 1, 2, 1, 2, 2];
-  let rowCounts = [0, 0, 0];
+    // Pick rows that still have < 5 numbers
+    const availableRows = [0, 1, 2]
+      .filter(r => rowCounts[r] < 5)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, colSlots[c])
+      .sort((a, b) => a - b);
 
-  for (let c = 0; c < 9; c++) {
-    const count = colSlots[c];
-    const availableRows = [0, 1, 2].filter(r => rowCounts[r] < 5).sort(() => Math.random() - 0.5);
-    const chosenRows = availableRows.slice(0, count).sort((a, b) => a - b);
-    
-    for (let i = 0; i < count; i++) {
-      grid[chosenRows[i]][c] = cols[c][i];
-      rowCounts[chosenRows[i]]++;
+    for (let i = 0; i < colSlots[c]; i++) {
+      const row = availableRows[i];
+      grid[row][c] = nums[i];
+      rowCounts[row]++;
     }
   }
   return grid;
