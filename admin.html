@@ -86,8 +86,10 @@
           <input id="prizeQuickFive" type="text" value="200">
         </div>
       </div>
-      <p style="font-size:13px; color:#666;">Ticket Target is fixed at <strong>300 tickets</strong> for all draws.</p>
-      <button class="primary" id="saveDrawBtn">Save / Activate Draw & Generate 300 Tickets</button>
+      <p style="font-size:13px; color:#666;">Ticket Target is fixed at <strong>300 tickets</strong> for all draws. Tickets are generated <strong>ONCE</strong> and reused.</p>
+      
+      <button class="primary" id="saveDrawBtn">Save / Activate Draw (Reuse Existing 300 Tickets)</button>
+      <button class="warning" id="generatePoolBtn">Generate 300 Tickets ONCE (Only if missing)</button>
       <button class="gray" id="resetDrawBtn">Reset Called Numbers & First Pick</button>
       <span id="setupMsg" style="margin-left:10px; font-weight:bold;"></span>
     </div>
@@ -182,6 +184,7 @@
       });
     }
 
+    // SAVE / ACTIVATE DRAW — NEVER regenerates ticketPool if it already exists!
     document.getElementById("saveDrawBtn").onclick = async () => {
       const slot = document.getElementById("slotSelect").value;
       const msg = document.getElementById("setupMsg");
@@ -192,11 +195,11 @@
       const drawTimeVal = document.getElementById("drawTimeInput").value;
       const drawTimeTs = drawTimeVal ? new Date(drawTimeVal) : new Date();
 
-      // Always ensure 300 tickets pool exists and is valid
+      // REUSE existing ticketPool. Only generate if it truly doesn't exist yet.
       let ticketPool = existing?.ticketPool;
-      if (!Array.isArray(ticketPool) || ticketPool.length !== 300 || !ticketPool[0]?.[0]) {
+      if (!Array.isArray(ticketPool) || ticketPool.length !== 300) {
         msg.style.color = "#2563eb";
-        msg.textContent = "Generating 300 tickets...";
+        msg.textContent = "No ticket pool found — generating 300 tickets once...";
         ticketPool = Array.from({ length: 300 }, () => generateTicketGrid());
       }
 
@@ -220,7 +223,33 @@
 
       await setDoc(doc(db, "draws", slot), payload, { merge: true });
       msg.style.color = "#16a34a";
-      msg.textContent = `${slot} saved & 300 tickets ready! Now pick first number below.`;
+      msg.textContent = `${slot} saved & activated (reusing same 300 tickets)!`;
+    };
+
+    // GENERATE ONCE button — only generates if missing
+    document.getElementById("generatePoolBtn").onclick = async () => {
+      const slot = document.getElementById("slotSelect").value;
+      const msg = document.getElementById("setupMsg");
+      const ref = doc(db, "draws", slot);
+      const snap = await getDoc(ref);
+
+      if (snap.exists() && Array.isArray(snap.data().ticketPool) && snap.data().ticketPool.length === 300) {
+        msg.style.color = "#d97706";
+        msg.textContent = "Tickets already exist for " + slot + ". Reusing existing pool.";
+        return;
+      }
+
+      msg.style.color = "#2563eb";
+      msg.textContent = "Generating 300 tickets once...";
+      const ticketPool = Array.from({ length: 300 }, () => generateTicketGrid());
+      await setDoc(ref, {
+        ticketPool: ticketPool,
+        sequence: snap.data()?.sequence?.length === 90 ? snap.data().sequence : FIXED_SEQUENCE,
+        ticketTarget: 300
+      }, { merge: true });
+
+      msg.style.color = "#16a34a";
+      msg.textContent = `${slot} 300 tickets generated and saved permanently!`;
     };
 
     document.getElementById("resetDrawBtn").onclick = async () => {
@@ -230,7 +259,7 @@
         currentNumberIndex: -1,
         firstNumberPicked: false
       });
-      alert(`${slot} reset. Pick first number when ready.`);
+      alert(`${slot} reset called numbers. Existing 300 tickets are kept.`);
     };
 
     function listenDrawControls() {
@@ -265,6 +294,7 @@
           const now = Date.now();
           const timeReached = drawTimeMs > 0 && now >= drawTimeMs;
           const pills = called.slice(-15).map(n => `<span class="called-pill">${n}</span>`).join(" ");
+          const poolReady = Array.isArray(d.ticketPool) && d.ticketPool.length === 300;
 
           let statusBadge = "";
           if (d.status === "active" && picked && timeReached) {
@@ -282,6 +312,7 @@
               Called: <strong>${called.length}/90</strong> |
               Price: <strong>${d.ticketPrice ?? 10}</strong> tokens
             </p>
+            <p>Tickets Pool: <strong>${poolReady ? "300 tickets ready (locked)" : "Missing"}</strong></p>
             <p>
               <strong>Prizes:</strong>
               Full House ${d.prizeFullHouse || "-"} |
