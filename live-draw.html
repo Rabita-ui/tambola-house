@@ -35,7 +35,6 @@
     .legend { display: flex; gap: 14px; font-size: 13px; margin: 8px 0; flex-wrap: wrap; }
     .dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
 
-    /* FLASH MODAL PREVIEW */
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; backdrop-filter: blur(3px); }
     .modal-overlay.show { display: flex; animation: fadeIn 0.2s ease; }
     .modal-content { background: #fff; padding: 25px; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.35); max-width: 560px; width: 100%; position: relative; animation: zoomPop 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28); text-align: center; }
@@ -80,7 +79,6 @@
     <div id="tickets">Loading...</div>
   </div>
 
-  <!-- FLASH PREVIEW MODAL -->
   <div class="modal-overlay" id="previewModal">
     <div class="modal-content">
       <button class="modal-close" id="modalCloseBtn">×</button>
@@ -108,6 +106,14 @@
     const modalBody = document.getElementById("modalBody");
     document.getElementById("modalCloseBtn").onclick = () => modal.classList.remove("show");
     modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("show"); };
+
+    // Parse grid safely (supports both JSON string and 2D array)
+    function parseGrid(grid) {
+      if (typeof grid === "string") {
+        try { return JSON.parse(grid); } catch { return []; }
+      }
+      return grid;
+    }
 
     onAuthStateChanged(auth, (user) => {
       currentUser = user;
@@ -296,7 +302,7 @@
         el.onclick = () => {
           const no = Number(el.dataset.no);
           const t = getTicketForDraw(no);
-          const grid = t ? t.grid : TICKETS_300[no - 1];
+          const grid = t ? parseGrid(t.grid) : TICKETS_300[no - 1];
           openLivePreviewModal(no, t, grid);
         };
       });
@@ -348,7 +354,8 @@
       }
 
       container.innerHTML = relevant.map(t => {
-        const { fullHouse, lineWins, quickFive } = checkTicketWins(t.grid);
+        const grid = parseGrid(t.grid);
+        const { fullHouse, lineWins, quickFive } = checkTicketWins(grid);
         let badges = "";
         if (fullHouse) badges += `<span class="badge badge-full">FULL HOUSE!</span>`;
         if (lineWins[0]) badges += `<span class="badge badge-line">FIRST LINE!</span>`;
@@ -359,7 +366,7 @@
         return `
           <div class="ticket-box">
             <div class="ticket-meta"><strong>Draw:</strong> ${t.drawId} | <strong>Ticket #:</strong> ${t.ticketNumber} ${badges}</div>
-            <table>${renderTicketGridHtml(t.grid, true)}</table>
+            <table>${renderTicketGridHtml(grid, true)}</table>
           </div>`;
       }).join("");
     }
