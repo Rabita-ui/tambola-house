@@ -96,7 +96,7 @@
 
     <div class="card">
       <h3>3. Live Draw Control</h3>
-      <p style="font-size:13px;color:#555;">Draw starts automatically at <strong>drawTime</strong> once <strong>First Number</strong> is picked.</p>
+      <p style="font-size:13px;color:#555;">Draw starts automatically at <strong>drawTime</strong> once <strong>First Number</strong> is picked. Keep this page open while draw is running.</p>
       <div id="drawControls">Loading draws...</div>
     </div>
   </div>
@@ -111,6 +111,8 @@
 
     let currentAdmin = null;
     let unsubDraws = [];
+    const autoTimers = {}; // slot -> timer id
+    const countdownTimers = {};
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) return window.location.href = "login.html";
@@ -171,7 +173,6 @@
       });
     }
 
-    // Helper: delete all booked tickets for a given draw slot
     async function clearTicketsForDraw(slot) {
       const q = query(collection(db, "tickets"), where("drawId", "==", slot));
       const snap = await getDocs(q);
@@ -213,7 +214,7 @@
 
         await setDoc(doc(db, "draws", slot), payload, { merge: true });
         msg.style.color = "#16a34a";
-        msg.textContent = `New ${slot} activated! Deleted ${deletedCount} old booked ticket(s). Pick first number to start.`;
+        msg.textContent = `New ${slot} activated! Deleted ${deletedCount} old ticket(s). Pick first number to start.`;
       } catch (e) {
         msg.style.color = "#dc2626";
         msg.textContent = "Error: " + e.message;
@@ -227,8 +228,35 @@
         currentNumberIndex: -1,
         firstNumberPicked: false
       });
-      alert(`${slot} called numbers reset (tickets kept).`);
+      alert(`${slot} reset. Pick first number when ready.`);
     };
+
+    function startAutoCalling(slot, seq) {
+      if (autoTimers[slot]) return;
+      autoTimers[slot] = setInterval(async () => {
+        const ref = doc(db, "draws", slot);
+        try {
+          await runTransaction(db, async (tx) => {
+            const s = await tx.get(ref);
+            const data = s.data();
+            if (!data || data.status !== "active" || !data.firstNumberPicked) return;
+            const nextIdx = (data.currentNumberIndex ?? -1) + 1;
+            if (nextIdx >= seq.length) {
+              clearInterval(autoTimers[slot]);
+              delete autoTimers[slot];
+              return;
+            }
+            const num = seq[nextIdx];
+            tx.update(ref, {
+              currentNumberIndex: nextIdx,
+              calledNumbers: [...(data.calledNumbers || []), num]
+            });
+          });
+        } catch (e) {
+          console.warn("Auto call error:", e);
+        }
+      }, 5000); // Call next number every 5 seconds
+    }
 
     function listenDrawControls() {
       unsubDraws.forEach(u => u());
@@ -258,6 +286,16 @@
           const picked = d.firstNumberPicked ?? false;
           const drawTimeMs = d.drawTime?.toDate ? d.drawTime.toDate().getTime() : (d.drawTime ? new Date(d.drawTime).getTime() : 0);
           const timeReached = drawTimeMs > 0 && Date.now() >= drawTimeMs;
+
+          // Auto calling logic on admin page
+          if (countdownTimers[slot]) { clearInterval(countdownTimers[slot]); delete countdownTimers[slot]; }
+
+          if (d.status === "active" && picked && timeReached) {
+            startAutoCalling(slot, seq);
+          } else {
+            if (autoTimers[slot]) { clearInterval(autoTimers[slot]); delete autoTimers[slot]; }
+          }
+
           const pills = called.slice(-15).map(n => `<span class="called-pill">${n}</span>`).join(" ");
 
           let statusBadge = "";
@@ -305,7 +343,7 @@
               currentNumberIndex: startIndex,
               calledNumbers: [firstNum]
             });
-            alert(`First number ${firstNum} picked!`);
+            alert(`First number ${firstNum} picked! Draw will auto-continue at draw time.`);
           };
           document.getElementById(`deactivate-${slot}`).onclick = () => updateDoc(doc(db, "draws", slot), { status: "inactive" });
           document.getElementById(`activate-${slot}`).onclick = () => updateDoc(doc(db, "draws", slot), { status: "active" });
