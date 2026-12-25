@@ -5,11 +5,92 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Tambola House - Home</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: #f8f9fa; }
-    header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 15px 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
-    nav a { margin-left: 15px; text-decoration: none; color: #333; font-weight: 500; }
-    nav a:hover { color: #2563eb; }
-    .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; }
+    body { 
+      font-family: system-ui, sans-serif; 
+      max-width: 900px; 
+      margin: 0 auto; 
+      padding: 20px; 
+      background: #f8f9fa; 
+    }
+
+    header { 
+      display: flex; 
+      justify-content: space-between; 
+      align-items: center; 
+      background: #fff; 
+      padding: 15px 20px; 
+      border-radius: 8px; 
+      box-shadow: 0 1px 4px rgba(0,0,0,.1); 
+      margin-bottom: 20px; 
+      flex-wrap: wrap; 
+      gap: 12px; 
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.5rem;
+    }
+
+    nav { 
+      display: flex; 
+      flex-wrap: wrap; 
+      gap: 8px; 
+      width: 100%;
+    }
+
+    nav a { 
+      display: inline-block;
+      background-color: #2563eb;
+      color: #ffffff; 
+      text-decoration: none; 
+      font-weight: 500; 
+      font-size: 14px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      text-align: center;
+      transition: background 0.2s;
+      max-width: 100%;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    nav a:hover { 
+      background-color: #1d4ed8; 
+    }
+
+    #authLink {
+      background-color: #6b7280;
+      font-size: 12px;
+    }
+
+    #authLink:hover {
+      background-color: #4b5563;
+    }
+
+    /* On mobile screens: 2 buttons per row, except long email spans full width if needed */
+    @media (max-width: 600px) {
+      header {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      nav a {
+        flex: 1 1 calc(50% - 8px);
+      }
+
+      #authLink {
+        flex: 1 1 100%;
+      }
+    }
+
+    .card { 
+      background: #fff; 
+      padding: 20px; 
+      border-radius: 8px; 
+      box-shadow: 0 1px 4px rgba(0,0,0,.1); 
+      margin-bottom: 20px; 
+    }
+
     .active-draw { border-left: 4px solid #16a34a; }
     .inactive-draw { border-left: 4px solid #9ca3af; opacity: 0.85; }
   </style>
