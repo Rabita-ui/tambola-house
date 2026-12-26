@@ -41,8 +41,13 @@
 
   <div id="adminContent" style="display:none;">
     <div class="card">
-      <h3>1. Pending Token Requests</h3>
+      <h3>1. Pending Token Requests (Deposits)</h3>
       <div id="requests">Loading...</div>
+    </div>
+
+    <div class="card">
+      <h3>1B. Pending Withdraw Requests</h3>
+      <div id="withdrawRequests">Loading...</div>
     </div>
 
     <div class="card">
@@ -136,6 +141,7 @@
       document.getElementById("loadingMsg").style.display = "none";
       document.getElementById("adminContent").style.display = "block";
       loadRequests();
+      loadWithdrawRequests();
       listenDrawControls();
     });
 
@@ -174,6 +180,51 @@
         el.querySelectorAll(".reject").forEach(btn => {
           btn.onclick = async () => {
             await updateDoc(doc(db, "tokenRequests", btn.dataset.id), {
+              status: "rejected", reviewedAt: serverTimestamp(), reviewedBy: currentAdmin.email
+            });
+          };
+        });
+      });
+    }
+
+    function loadWithdrawRequests() {
+      const q = query(collection(db, "withdrawRequests"), where("status", "==", "pending"));
+      onSnapshot(q, (snap) => {
+        const el = document.getElementById("withdrawRequests");
+        if (snap.empty) return el.textContent = "No pending withdraw requests.";
+        el.innerHTML = snap.docs.map(d => {
+          const r = d.data();
+          return `<div class="req-row">
+            <div><strong>${r.email || r.uid}</strong> wants to withdraw <strong>${r.amount}</strong> tokens
+            <div style="font-size:13px;color:#666;">UPI/Info: ${r.paymentInfo || "N/A"}</div></div>
+            <div>
+              <button class="approve" data-id="${d.id}" data-uid="${r.uid}" data-amount="${r.amount}">Approve</button>
+              <button class="reject" data-id="${d.id}">Reject</button>
+            </div></div>`;
+        }).join("");
+
+        el.querySelectorAll(".approve").forEach(btn => {
+          btn.onclick = async () => {
+            const { id, uid, amount } = btn.dataset;
+            try {
+              await runTransaction(db, async (tx) => {
+                const reqRef = doc(db, "withdrawRequests", id);
+                const userRef = doc(db, "users", uid);
+                const reqSnap = await tx.get(reqRef);
+                const userSnap = await tx.get(userRef);
+                if (reqSnap.data().status !== "pending") throw new Error("Already processed");
+                const bal = userSnap.data()?.tokenBalance || 0;
+                if (bal < Number(amount)) throw new Error("User has insufficient balance");
+                tx.update(reqRef, { status: "approved", reviewedAt: serverTimestamp(), reviewedBy: currentAdmin.email });
+                tx.update(userRef, { tokenBalance: bal - Number(amount) });
+              });
+            } catch (e) { alert("Error approving withdraw: " + e.message); }
+          };
+        });
+
+        el.querySelectorAll(".reject").forEach(btn => {
+          btn.onclick = async () => {
+            await updateDoc(doc(db, "withdrawRequests", btn.dataset.id), {
               status: "rejected", reviewedAt: serverTimestamp(), reviewedBy: currentAdmin.email
             });
           };
@@ -261,7 +312,6 @@
       return { fullHouse: totalMarked === 15, lineWins, quickFive: totalMarked >= 5 };
     }
 
-    // Locks first winner for each prize AND automatically credits prize tokens to their tokenBalance
     async function awardWinnersIfNeeded(slot, drawData) {
       const called = drawData.calledNumbers || [];
       if (!called.length) return;
@@ -306,7 +356,6 @@
         if (fullHouse) record("fullHouse");
       }
 
-      // Credit tokens to winner's balance and mark credited
       for (const item of toCredit) {
         const userRef = doc(db, "users", item.ticket.uid);
         try {
