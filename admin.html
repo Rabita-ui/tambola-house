@@ -65,29 +65,30 @@
           <input id="priceInput" type="number" value="10" min="1">
         </div>
         <div>
-          <label>Full House Prize</label>
-          <input id="prizeFullHouse" type="text" value="1000">
+          <label>Full House Prize (tokens)</label>
+          <input id="prizeFullHouse" type="number" value="1000" min="1">
         </div>
         <div>
-          <label>First Line Prize</label>
-          <input id="prizeFirstLine" type="text" value="500">
+          <label>First Line Prize (tokens)</label>
+          <input id="prizeFirstLine" type="number" value="500" min="1">
         </div>
         <div>
-          <label>Second Line Prize</label>
-          <input id="prizeSecondLine" type="text" value="300">
+          <label>Second Line Prize (tokens)</label>
+          <input id="prizeSecondLine" type="number" value="300" min="1">
         </div>
         <div>
-          <label>Third Line Prize</label>
-          <input id="prizeThirdLine" type="text" value="300">
+          <label>Third Line Prize (tokens)</label>
+          <input id="prizeThirdLine" type="number" value="300" min="1">
         </div>
         <div>
-          <label>Quick Five Prize</label>
-          <input id="prizeQuickFive" type="text" value="200">
+          <label>Quick Five Prize (tokens)</label>
+          <input id="prizeQuickFive" type="number" value="200" min="1">
         </div>
       </div>
       <p style="font-size:13px; color:#666;">
         Ticket Target is fixed at <strong>300 tickets</strong>.
         Starting a new draw in a slot <strong>automatically clears past booked tickets & winners</strong>.
+        Winning prizes are <strong>automatically credited to winner's token balance</strong>.
       </p>
       <button class="primary" id="saveDrawBtn">Start New Draw & Clear Old Data</button>
       <button class="gray" id="resetDrawBtn">Reset Called Numbers & First Pick</button>
@@ -103,7 +104,6 @@
 
   <script type="module">
     import { auth, db, FIXED_SEQUENCE } from "./js/firebase-config.js";
-    import { TICKETS_300 } from "./js/tickets-data.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import {
       collection, onSnapshot, query, where, doc, getDoc, getDocs,
@@ -206,17 +206,17 @@
           status: "active",
           drawTime: drawTimeTs,
           ticketPrice: Number(document.getElementById("priceInput").value) || 10,
-          prizeFullHouse: document.getElementById("prizeFullHouse").value || "1000",
-          prizeFirstLine: document.getElementById("prizeFirstLine").value || "500",
-          prizeSecondLine: document.getElementById("prizeSecondLine").value || "300",
-          prizeThirdLine: document.getElementById("prizeThirdLine").value || "300",
-          prizeQuickFive: document.getElementById("prizeQuickFive").value || "200",
+          prizeFullHouse: Number(document.getElementById("prizeFullHouse").value) || 1000,
+          prizeFirstLine: Number(document.getElementById("prizeFirstLine").value) || 500,
+          prizeSecondLine: Number(document.getElementById("prizeSecondLine").value) || 300,
+          prizeThirdLine: Number(document.getElementById("prizeThirdLine").value) || 300,
+          prizeQuickFive: Number(document.getElementById("prizeQuickFive").value) || 200,
           ticketTarget: 300,
           soldCount: 0,
           calledNumbers: [],
           currentNumberIndex: -1,
           firstNumberPicked: false,
-          winners: {}, // reset winners for new draw
+          winners: {},
           sequence: FIXED_SEQUENCE,
           activatedAt: serverTimestamp()
         };
@@ -261,14 +261,13 @@
       return { fullHouse: totalMarked === 15, lineWins, quickFive: totalMarked >= 5 };
     }
 
-    // After calling a number, lock the first winning ticket for any newly won prize
+    // Locks first winner for each prize AND automatically credits prize tokens to their tokenBalance
     async function awardWinnersIfNeeded(slot, drawData) {
       const called = drawData.calledNumbers || [];
       if (!called.length) return;
       const calledSet = new Set(called);
       const existingWinners = drawData.winners || {};
 
-      // Fetch all booked tickets for this draw, ordered by creation / ticketNumber
       const q = query(collection(db, "tickets"), where("drawId", "==", slot));
       const snap = await getDocs(q);
       const tickets = snap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -279,30 +278,50 @@
         });
 
       const newWinners = { ...existingWinners };
+      const toCredit = [];
+
+      const prizeAmounts = {
+        quickFive: Number(drawData.prizeQuickFive) || 0,
+        firstLine: Number(drawData.prizeFirstLine) || 0,
+        secondLine: Number(drawData.prizeSecondLine) || 0,
+        thirdLine: Number(drawData.prizeThirdLine) || 0,
+        fullHouse: Number(drawData.prizeFullHouse) || 0
+      };
 
       for (const t of tickets) {
         const grid = parseGrid(t.grid);
         const { fullHouse, lineWins, quickFive } = checkTicketWins(grid, calledSet);
 
-        if (quickFive && !newWinners.quickFive) {
-          newWinners.quickFive = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
-        }
-        if (lineWins[0] && !newWinners.firstLine) {
-          newWinners.firstLine = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
-        }
-        if (lineWins[1] && !newWinners.secondLine) {
-          newWinners.secondLine = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
-        }
-        if (lineWins[2] && !newWinners.thirdLine) {
-          newWinners.thirdLine = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
-        }
-        if (fullHouse && !newWinners.fullHouse) {
-          newWinners.fullHouse = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email };
+        const record = (key) => {
+          if (!newWinners[key]) {
+            newWinners[key] = { ticketNumber: t.ticketNumber, uid: t.uid, email: t.email, credited: false };
+            toCredit.push({ key, ticket: t, amount: prizeAmounts[key] });
+          }
+        };
+
+        if (quickFive) record("quickFive");
+        if (lineWins[0]) record("firstLine");
+        if (lineWins[1]) record("secondLine");
+        if (lineWins[2]) record("thirdLine");
+        if (fullHouse) record("fullHouse");
+      }
+
+      // Credit tokens to winner's balance and mark credited
+      for (const item of toCredit) {
+        const userRef = doc(db, "users", item.ticket.uid);
+        try {
+          await runTransaction(db, async (tx) => {
+            const userSnap = await tx.get(userRef);
+            const currentBal = userSnap.data()?.tokenBalance || 0;
+            tx.update(userRef, { tokenBalance: currentBal + item.amount });
+          });
+          newWinners[item.key].credited = true;
+        } catch (e) {
+          console.warn("Credit error:", e);
         }
       }
 
-      // Only update if something changed
-      const changed = Object.keys(newWinners).some(k => !existingWinners[k] && newWinners[k]);
+      const changed = toCredit.length > 0;
       if (changed) {
         await updateDoc(doc(db, "draws", slot), { winners: newWinners });
       }
@@ -385,12 +404,12 @@
           const w = d.winners || {};
           const winHtml = `
             <div style="font-size:13px; margin:8px 0; background:#fff; padding:8px; border-radius:6px; border:1px solid #eee;">
-              <strong>Locked Winners:</strong><br>
-              Quick Five: ${w.quickFive ? '#' + w.quickFive.ticketNumber + ' (' + (w.quickFive.email || w.quickFive.uid) + ')' : '—'}<br>
-              First Line: ${w.firstLine ? '#' + w.firstLine.ticketNumber + ' (' + (w.firstLine.email || w.firstLine.uid) + ')' : '—'}<br>
-              Second Line: ${w.secondLine ? '#' + w.secondLine.ticketNumber + ' (' + (w.secondLine.email || w.secondLine.uid) + ')' : '—'}<br>
-              Third Line: ${w.thirdLine ? '#' + w.thirdLine.ticketNumber + ' (' + (w.thirdLine.email || w.thirdLine.uid) + ')' : '—'}<br>
-              Full House: ${w.fullHouse ? '#' + w.fullHouse.ticketNumber + ' (' + (w.fullHouse.email || w.fullHouse.uid) + ')' : '—'}
+              <strong>Locked Winners (Auto-Credited):</strong><br>
+              Quick Five: ${w.quickFive ? '#' + w.quickFive.ticketNumber + ' (' + (w.quickFive.email || w.quickFive.uid) + ') ' + (w.quickFive.credited ? '✅' : '') : '—'}<br>
+              First Line: ${w.firstLine ? '#' + w.firstLine.ticketNumber + ' (' + (w.firstLine.email || w.firstLine.uid) + ') ' + (w.firstLine.credited ? '✅' : '') : '—'}<br>
+              Second Line: ${w.secondLine ? '#' + w.secondLine.ticketNumber + ' (' + (w.secondLine.email || w.secondLine.uid) + ') ' + (w.secondLine.credited ? '✅' : '') : '—'}<br>
+              Third Line: ${w.thirdLine ? '#' + w.thirdLine.ticketNumber + ' (' + (w.thirdLine.email || w.thirdLine.uid) + ') ' + (w.thirdLine.credited ? '✅' : '') : '—'}<br>
+              Full House: ${w.fullHouse ? '#' + w.fullHouse.ticketNumber + ' (' + (w.fullHouse.email || w.fullHouse.uid) + ') ' + (w.fullHouse.credited ? '✅' : '') : '—'}
             </div>`;
 
           const pills = called.slice(-15).map(n => `<span class="called-pill">${n}</span>`).join(" ");
