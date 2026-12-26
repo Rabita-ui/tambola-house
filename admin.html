@@ -118,7 +118,6 @@
     let currentAdmin = null;
     let unsubDraws = [];
     const autoTimers = {};
-    const countdownTimers = {};
 
     function parseGrid(grid) {
       if (typeof grid === "string") {
@@ -376,39 +375,36 @@
       }
     }
 
-    function startAutoCalling(slot, seq) {
+    // Robust auto-caller: uses simple getDoc + updateDoc, never killed by onSnapshot re-renders
+    function startAutoCalling(slot) {
       if (autoTimers[slot]) return;
       autoTimers[slot] = setInterval(async () => {
         const ref = doc(db, "draws", slot);
         try {
-          let updatedData = null;
-          await runTransaction(db, async (tx) => {
-            const s = await tx.get(ref);
-            const data = s.data();
-            if (!data || data.status !== "active" || !data.firstNumberPicked) return;
-            const nextIdx = (data.currentNumberIndex ?? -1) + 1;
-            if (nextIdx >= seq.length) {
-              clearInterval(autoTimers[slot]);
-              delete autoTimers[slot];
-              return;
-            }
-            const num = seq[nextIdx];
-            updatedData = {
-              ...data,
-              currentNumberIndex: nextIdx,
-              calledNumbers: [...(data.calledNumbers || []), num]
-            };
-            tx.update(ref, {
-              currentNumberIndex: nextIdx,
-              calledNumbers: updatedData.calledNumbers
-            });
-          });
-
-          if (updatedData) {
-            await awardWinnersIfNeeded(slot, updatedData);
+          const snap = await getDoc(ref);
+          const data = snap.data();
+          if (!data || data.status !== "active" || !data.firstNumberPicked) return;
+          const seq = data.sequence || FIXED_SEQUENCE;
+          const nextIdx = (data.currentNumberIndex ?? -1) + 1;
+          if (nextIdx >= seq.length) {
+            clearInterval(autoTimers[slot]);
+            delete autoTimers[slot];
+            return;
           }
+          const num = seq[nextIdx];
+          const updated = {
+            currentNumberIndex: nextIdx,
+            calledNumbers: [...(data.calledNumbers || []), num]
+          };
+          await updateDoc(ref, updated);
+          await awardWinnersIfNeeded(slot, { ...data, ...updated });
         } catch (e) {
-          console.warn("Auto call error:", e);
+          console.error("Auto call error:", e);
+          const msg = document.getElementById("setupMsg");
+          if (msg) {
+            msg.style.color = "#dc2626";
+            msg.textContent = "Auto-call error: " + e.message;
+          }
         }
       }, 5000);
     }
@@ -442,12 +438,14 @@
           const drawTimeMs = d.drawTime?.toDate ? d.drawTime.toDate().getTime() : (d.drawTime ? new Date(d.drawTime).getTime() : 0);
           const timeReached = drawTimeMs > 0 && Date.now() >= drawTimeMs;
 
-          if (countdownTimers[slot]) { clearInterval(countdownTimers[slot]); delete countdownTimers[slot]; }
-
+          // Only START auto-calling; never clear an already running timer unless draw is inactive/reset
           if (d.status === "active" && picked && timeReached) {
-            startAutoCalling(slot, seq);
-          } else {
-            if (autoTimers[slot]) { clearInterval(autoTimers[slot]); delete autoTimers[slot]; }
+            startAutoCalling(slot);
+          } else if (d.status !== "active" || !picked) {
+            if (autoTimers[slot]) {
+              clearInterval(autoTimers[slot]);
+              delete autoTimers[slot];
+            }
           }
 
           const w = d.winners || {};
@@ -512,7 +510,10 @@
             });
             alert(`First number ${firstNum} picked! Draw will auto-continue at draw time.`);
           };
-          document.getElementById(`deactivate-${slot}`).onclick = () => updateDoc(doc(db, "draws", slot), { status: "inactive" });
+          document.getElementById(`deactivate-${slot}`).onclick = () => {
+            if (autoTimers[slot]) { clearInterval(autoTimers[slot]); delete autoTimers[slot]; }
+            updateDoc(doc(db, "draws", slot), { status: "inactive" });
+          };
           document.getElementById(`activate-${slot}`).onclick = () => updateDoc(doc(db, "draws", slot), { status: "active" });
         });
         unsubDraws.push(unsub);
