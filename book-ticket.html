@@ -15,12 +15,12 @@
     button:hover { background: #1d4ed8; }
     button:disabled { background: #9ca3af; cursor: not-allowed; }
     .ticket-grid-board { display: grid; grid-template-columns: repeat(15, 1fr); gap: 6px; margin: 15px 0; }
-    .t-num { height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: 600; font-size: 13px; cursor: pointer; border: 2px solid transparent; transition: transform 0.15s ease; }
+    .t-num { height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: 600; font-size: 13px; cursor: pointer; border: 2px solid transparent; transition: transform 0.15s ease; user-select: none; }
     .t-num:hover { transform: scale(1.08); }
     .t-num.available { background: #e5e7eb; color: #374151; }
-    .t-num.booked { background: #16a34a; color: #fff; }
-    .t-num.mine { background: #f59e0b; color: #fff; border-color: #b45309; }
-    .t-num.selected { box-shadow: 0 0 0 3px #2563eb; border-color: #2563eb; }
+    .t-num.booked { background: #16a34a; color: #fff; cursor: not-allowed; }
+    .t-num.mine { background: #f59e0b; color: #fff; border-color: #b45309; cursor: not-allowed; }
+    .t-num.selected { box-shadow: 0 0 0 3px #2563eb; border-color: #2563eb; background: #bfdbfe; color: #1e3a8a; }
     .ticket-box { border: 2px solid #333; padding: 12px; margin-bottom: 18px; border-radius: 6px; background: #fff; display: inline-block; }
     table { border-collapse: collapse; }
     td { border: 1px solid #ccc; width: 40px; height: 40px; text-align: center; font-weight: 600; font-size: 15px; }
@@ -29,6 +29,10 @@
     .legend { display: flex; gap: 14px; font-size: 13px; margin: 10px 0; flex-wrap: wrap; }
     .dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
     .offer-banner { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 8px; font-size: 14px; margin-bottom: 12px; font-weight: 500; }
+    .selection-bar { background: #eff6ff; border: 1px solid #bfdbfe; padding: 14px; border-radius: 8px; margin: 12px 0; font-size: 14px; }
+    .selection-bar strong { color: #1d4ed8; }
+    .free-tag { color: #16a34a; font-weight: bold; }
+    .selected-list { font-size: 13px; color: #374151; margin: 6px 0; word-break: break-word; }
 
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; backdrop-filter: blur(3px); }
     .modal-overlay.show { display: flex; animation: fadeIn 0.2s ease; }
@@ -39,11 +43,6 @@
     .modal-actions { margin-top: 16px; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
     .modal-status { font-weight: bold; margin: 10px 0; font-size: 15px; }
     .btn-cancel { background: #6b7280; }
-    .qty-box { background: #eff6ff; border: 1px solid #bfdbfe; padding: 12px; border-radius: 8px; margin: 12px 0; text-align: left; font-size: 14px; }
-    .qty-box label { font-weight: 600; display: block; margin-bottom: 6px; }
-    .qty-input { width: 90px; padding: 8px; font-size: 15px; border: 1px solid #ccc; border-radius: 6px; }
-    .price-summary { margin-top: 8px; line-height: 1.6; }
-    .free-tag { color: #16a34a; font-weight: bold; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes zoomPop { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
   </style>
@@ -63,7 +62,7 @@
   </div>
 
   <div class="card">
-    <h3>All 300 Tickets Board (Click any ticket to preview & choose)</h3>
+    <h3>All 300 Tickets Board (Click tickets to select multiple, or click to preview)</h3>
     <div class="offer-banner">
       🎉 <strong>Commission Offer:</strong> Book <b>5 tickets</b> and pay for only <b>4</b>! Book <b>10 tickets</b> and pay for only <b>8</b>!
     </div>
@@ -71,9 +70,11 @@
       <span><span class="dot" style="background:#e5e7eb;border:1px solid #ccc;"></span>Available</span>
       <span><span class="dot" style="background:#16a34a;"></span>Booked by others</span>
       <span><span class="dot" style="background:#f59e0b;"></span>Booked by you</span>
-      <span><span class="dot" style="background:#2563eb;"></span>Selected</span>
+      <span><span class="dot" style="background:#bfdbfe;border:1px solid #2563eb;"></span>Selected</span>
     </div>
     <div class="ticket-grid-board" id="ticketBoard"></div>
+
+    <div class="selection-bar" id="selectionBar"></div>
   </div>
 
   <div class="card">
@@ -93,13 +94,13 @@
     import { auth, db } from "./js/firebase-config.js";
     import { TICKETS_300 } from "./js/tickets-data.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { collection, onSnapshot, doc, runTransaction, serverTimestamp, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { collection, onSnapshot, doc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     let currentUser = null;
     let currentDrawId = null;
     let currentDrawData = null;
     let allTickets = [];
-    let selectedTicketNo = null;
+    let selectedTickets = new Set(); // multiple selected ticket numbers
 
     const modal = document.getElementById("previewModal");
     const modalTitle = document.getElementById("modalTitle");
@@ -115,7 +116,7 @@
       return grid;
     }
 
-    // Commission formula: for every 5 tickets, pay for 4
+    // Commission formula: every 5 tickets -> pay for 4
     function calcPayableTickets(qty) {
       if (qty <= 0) return 0;
       const groupsOf5 = Math.floor(qty / 5);
@@ -145,11 +146,12 @@
         if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
         if (sel.value && sel.value !== currentDrawId) {
           currentDrawId = sel.value;
+          selectedTickets.clear();
           listenCurrentDraw(currentDrawId);
         }
         sel.onchange = () => {
           currentDrawId = sel.value;
-          selectedTicketNo = null;
+          selectedTickets.clear();
           listenCurrentDraw(currentDrawId);
         };
       });
@@ -158,6 +160,7 @@
         allTickets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         renderBoard();
         renderMyTickets();
+        renderSelectionBar();
       });
     });
 
@@ -167,6 +170,7 @@
       unsubCurrentDraw = onSnapshot(doc(db, "draws", drawId), (snap) => {
         currentDrawData = snap.data();
         renderBoard();
+        renderSelectionBar();
       });
     }
 
@@ -184,8 +188,11 @@
       for (let i = 1; i <= 300; i++) {
         const t = getBookedTicketForDraw(i);
         let cls = "t-num available";
-        if (t) cls = t.uid === currentUser?.uid ? "t-num mine" : "t-num booked";
-        if (selectedTicketNo === i) cls += " selected";
+        if (t) {
+          cls = t.uid === currentUser?.uid ? "t-num mine" : "t-num booked";
+        } else if (selectedTickets.has(i)) {
+          cls = "t-num selected";
+        }
         html += `<div class="${cls}" data-no="${i}">${i}</div>`;
       }
       board.innerHTML = html;
@@ -193,14 +200,60 @@
       board.querySelectorAll(".t-num").forEach(el => {
         el.onclick = () => {
           const no = Number(el.dataset.no);
-          selectedTicketNo = no;
-          renderBoard();
-          openTicketModal(no);
+          const t = getBookedTicketForDraw(no);
+
+          if (!t) {
+            // Toggle selection for available tickets
+            if (selectedTickets.has(no)) selectedTickets.delete(no);
+            else selectedTickets.add(no);
+            renderBoard();
+            renderSelectionBar();
+          }
+
+          openTicketPreview(no);
         };
       });
     }
 
-    function openTicketModal(ticketNo) {
+    function renderSelectionBar() {
+      const bar = document.getElementById("selectionBar");
+      const price = currentDrawData?.ticketPrice ?? 10;
+      const qty = selectedTickets.size;
+
+      if (qty === 0) {
+        bar.innerHTML = `
+          <strong>Selected Tickets:</strong> None<br>
+          Click available ticket numbers to select multiple tickets, then book them together with commission discount!
+        `;
+        return;
+      }
+
+      const sorted = [...selectedTickets].sort((a, b) => a - b);
+      const payable = calcPayableTickets(qty);
+      const free = qty - payable;
+      const totalCost = payable * price;
+
+      bar.innerHTML = `
+        <strong>Selected Tickets (${qty}):</strong> ${sorted.map(n => '#' + n).join(', ')}<br>
+        You Pay For: <strong>${payable}</strong> ticket(s)
+        ${free > 0 ? ` | <span class="free-tag">Commission / FREE: ${free} 🎉</span>` : ""}<br>
+        Total Cost: <strong>${totalCost} tokens</strong><br>
+        <button id="bookSelectedBtn" style="margin-top:8px;">Confirm & Book ${qty} Selected Ticket(s)</button>
+        <button class="btn-cancel" id="clearSelectedBtn" style="margin-top:8px;">Clear Selection</button>
+      `;
+
+      document.getElementById("clearSelectedBtn").onclick = () => {
+        selectedTickets.clear();
+        renderBoard();
+        renderSelectionBar();
+      };
+
+      document.getElementById("bookSelectedBtn").onclick = async () => {
+        await bookSelectedTickets();
+      };
+    }
+
+    function openTicketPreview(ticketNo) {
       const booked = getBookedTicketForDraw(ticketNo);
       const grid = booked ? parseGrid(booked.grid) : TICKETS_300[ticketNo - 1];
       const rows = grid.map(row => `<tr>${row.map(n => `<td>${n ?? ""}</td>`).join("")}</tr>`).join("");
@@ -208,18 +261,13 @@
 
       modalTitle.textContent = `🎟 Ticket #${ticketNo} Preview (${currentDrawId})`;
 
-      let statusHtml = "", actionHtml = "";
+      let statusHtml = "";
       if (!booked) {
-        const availLimit = 300 - (currentDrawData?.soldCount ?? 0);
-        statusHtml = `
-          <div class="qty-box">
-            <label>How many tickets do you want to book?</label>
-            <input class="qty-input" id="qtyInput" type="number" min="1" max="${availLimit}" value="1">
-            <div class="price-summary" id="priceSummary"></div>
-          </div>
-          <div class="modal-status" style="color:#16a34a;">Ticket #${ticketNo} is available — Price: ${price} tokens each</div>
-        `;
-        actionHtml = `<button id="confirmBookBtn">Confirm & Book</button>`;
+        const isSelected = selectedTickets.has(ticketNo);
+        statusHtml = `<div class="modal-status" style="color:#16a34a;">
+          Available — Price: ${price} tokens<br>
+          <span style="font-size:13px;">${isSelected ? "✅ Selected for booking (click ticket on board to unselect)" : "Click ticket number on board to select/unselect"}</span>
+        </div>`;
       } else if (booked.uid === currentUser?.uid) {
         statusHtml = `<div class="modal-status" style="color:#b45309;">✅ You already own this ticket</div>`;
       } else {
@@ -230,43 +278,11 @@
         <table class="modal-ticket-table">${rows}</table>
         ${statusHtml}
         <div class="modal-actions">
-          ${actionHtml}
           <button class="btn-cancel" id="modalCancelBtn">Close</button>
         </div>`;
 
       modal.classList.add("show");
       document.getElementById("modalCancelBtn").onclick = () => modal.classList.remove("show");
-
-      const qtyInput = document.getElementById("qtyInput");
-      const summaryEl = document.getElementById("priceSummary");
-
-      function updateSummary() {
-        const qty = Math.max(1, Math.min(300 - (currentDrawData?.soldCount ?? 0), Number(qtyInput.value) || 1));
-        qtyInput.value = qty;
-        const payable = calcPayableTickets(qty);
-        const free = qty - payable;
-        const totalCost = payable * price;
-        summaryEl.innerHTML = `
-          <div>Total Tickets Selected: <b>${qty}</b> (Ticket #${ticketNo} + next available tickets)</div>
-          <div>You Pay For: <b>${payable}</b> ticket(s)</div>
-          ${free > 0 ? `<div class="free-tag">Commission / FREE Tickets: ${free} 🎉</div>` : ""}
-          <div>Total Cost: <b>${totalCost} tokens</b></div>
-        `;
-      }
-
-      if (qtyInput) {
-        updateSummary();
-        qtyInput.oninput = updateSummary;
-      }
-
-      const confirmBtn = document.getElementById("confirmBookBtn");
-      if (confirmBtn) {
-        confirmBtn.onclick = async () => {
-          const qty = Math.max(1, Math.min(300 - (currentDrawData?.soldCount ?? 0), Number(qtyInput.value) || 1));
-          await bookMultipleTickets(ticketNo, qty);
-          modal.classList.remove("show");
-        };
-      }
     }
 
     function renderMyTickets() {
@@ -291,31 +307,20 @@
       }).join("");
     }
 
-    async function bookMultipleTickets(startTicketNo, qty) {
+    async function bookSelectedTickets() {
       const msg = document.getElementById("msg");
       msg.textContent = "";
-      if (!currentDrawId) return;
+      if (!currentDrawId || selectedTickets.size === 0) return;
 
+      const nums = [...selectedTickets].sort((a, b) => a - b);
+      const payableCount = calcPayableTickets(nums.length);
       const drawRef = doc(db, "draws", currentDrawId);
       const userRef = doc(db, "users", currentUser.uid);
 
       try {
-        if (getBookedTicketForDraw(startTicketNo)) {
-          throw new Error(`Ticket #${startTicketNo} is already booked.`);
+        for (const n of nums) {
+          if (getBookedTicketForDraw(n)) throw new Error(`Ticket #${n} is already booked.`);
         }
-
-        // Pick startTicketNo first, then next available ticket numbers
-        const selectedNumbers = [startTicketNo];
-        for (let n = 1; n <= 300 && selectedNumbers.length < qty; n++) {
-          if (n === startTicketNo) continue;
-          if (!getBookedTicketForDraw(n)) selectedNumbers.push(n);
-        }
-
-        if (selectedNumbers.length < qty) {
-          throw new Error("Not enough available tickets for this quantity.");
-        }
-
-        const payableCount = calcPayableTickets(selectedNumbers.length);
 
         await runTransaction(db, async (tx) => {
           const drawSnap = await tx.get(drawRef);
@@ -326,13 +331,13 @@
           const totalCost = payableCount * price;
 
           if (d.status !== "active") throw new Error("Draw not active.");
-          if ((d.soldCount ?? 0) + selectedNumbers.length > 300) throw new Error("Not enough tickets remaining!");
+          if ((d.soldCount ?? 0) + nums.length > 300) throw new Error("Not enough tickets remaining!");
           if ((u?.tokenBalance ?? 0) < totalCost) throw new Error("Insufficient token balance.");
 
-          tx.update(drawRef, { soldCount: (d.soldCount ?? 0) + selectedNumbers.length });
+          tx.update(drawRef, { soldCount: (d.soldCount ?? 0) + nums.length });
           tx.update(userRef, { tokenBalance: (u.tokenBalance ?? 0) - totalCost });
 
-          for (const num of selectedNumbers) {
+          for (const num of nums) {
             const grid = TICKETS_300[num - 1];
             tx.set(doc(collection(db, "tickets")), {
               drawId: currentDrawId,
@@ -346,10 +351,12 @@
           }
         });
 
-        const free = selectedNumbers.length - payableCount;
+        const free = nums.length - payableCount;
         msg.style.color = "#16a34a";
-        msg.textContent = `Booked ${selectedNumbers.length} ticket(s) (#${selectedNumbers.join(", #")})! Paid for ${payableCount}` + (free > 0 ? `, ${free} FREE 🎉` : "");
-        selectedTicketNo = null;
+        msg.textContent = `Booked ${nums.length} ticket(s) (#${nums.join(", #")})! Paid for ${payableCount}` + (free > 0 ? `, ${free} FREE 🎉` : "");
+        selectedTickets.clear();
+        renderBoard();
+        renderSelectionBar();
       } catch (e) {
         msg.style.color = "#dc2626";
         msg.textContent = "Booking failed: " + e.message;
