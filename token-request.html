@@ -14,11 +14,14 @@
     button:hover { background: #1d4ed8; }
     .pay-btn { background: #0b7a3e; width: 100%; padding: 12px; font-size: 16px; margin-bottom: 10px; }
     .pay-btn:hover { background: #09632f; }
+    .bank-btn { background: #1d4ed8; width: 100%; padding: 12px; font-size: 16px; margin-bottom: 10px; }
+    .bank-btn:hover { background: #1e40af; }
     .status-pending { color: #d97706; font-weight: bold; }
     .status-approved { color: #16a34a; font-weight: bold; }
     .status-rejected { color: #dc2626; font-weight: bold; }
     .req-item { border-bottom: 1px solid #eee; padding: 10px 0; }
-    .upi-box { background: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; }
+    .upi-box { background: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; line-height: 1.6; }
+    .bank-box { background: #eff6ff; border: 1px solid #bfdbfe; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; line-height: 1.6; }
 
     /* FLASH MODAL */
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; backdrop-filter: blur(3px); }
@@ -41,11 +44,22 @@
 
   <div class="card">
     <p>Your Balance: <strong id="balance">...</strong> tokens</p>
+
     <div class="upi-box">
-      <strong>Pay via UPI / Paytm to add tokens:</strong><br>
+      <strong>💳 Pay via UPI / Paytm:</strong><br>
       Payee: <b>THONGAM JITEN SINGH</b><br>
       UPI ID: <b>paytmqr2810050501011kyd7k@paytm</b>
     </div>
+
+    <div class="bank-box">
+      <strong>🏦 Bank Transfer (NEFT / IMPS / RTGS):</strong><br>
+      Account Name: <b>THONGAM JITEN SINGH</b><br>
+      Account Number: <b>0484200100026249</b><br>
+      IFSC Code: <b>PUNB0048420</b><br>
+      Bank: <b>Punjab National Bank</b><br>
+      <button class="bank-btn" id="copyBankBtn" style="margin-top:8px;">📋 Copy Bank Details</button>
+    </div>
+
     <button class="pay-btn" id="openQrBtn">💳 Pay via UPI / Show QR Code</button>
 
     <input id="amount" type="number" placeholder="Tokens requested (e.g. 100)" min="1">
@@ -69,8 +83,8 @@
         Payee: <b>THONGAM JITEN SINGH</b><br>
         UPI ID: <b>paytmqr2810050501011kyd7k@paytm</b>
       </div>
-      <a id="upiAppLink" href="#" style="display:block; margin-top:10px;">
-        <button style="width:100%; background:#16a34a;">Open UPI App to Pay</button>
+      <a id="upiAppLink" href="#" style="display:block; margin-top:10px; text-decoration:none;">
+        <button style="width:100%; background:#16a34a;" type="button">Open UPI App to Pay</button>
       </a>
       <button style="width:100%; background:#6b7280; margin-top:8px;" id="modalCloseBtn2">Close</button>
       <p style="font-size:12px; color:#666; margin-top:8px;">
@@ -88,15 +102,45 @@
     const msg = document.getElementById("msg");
     const modal = document.getElementById("qrModal");
 
-    document.getElementById("openQrBtn").onclick = () => {
+    const UPI_ID = "paytmqr2810050501011kyd7k@paytm";
+    const PAYEE_NAME = "THONGAM JITEN SINGH";
+
+    function buildUpiLink() {
       const amt = Number(document.getElementById("amount").value) || 0;
-      const upiLink = `upi://pay?pa=paytmqr2810050501011kyd7k@paytm&pn=THONGAM%20JITEN%20SINGH&cu=INR` + (amt > 0 ? `&am=${amt}` : "");
-      document.getElementById("upiAppLink").href = upiLink;
+      let link = `upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(PAYEE_NAME)}&cu=INR`;
+      if (amt > 0) link += `&am=${amt}`;
+      return link;
+    }
+
+    function refreshUpiLink() {
+      document.getElementById("upiAppLink").href = buildUpiLink();
+    }
+
+    document.getElementById("amount").oninput = refreshUpiLink;
+    refreshUpiLink();
+
+    document.getElementById("openQrBtn").onclick = () => {
+      refreshUpiLink();
       modal.classList.add("show");
     };
     document.getElementById("modalCloseBtn").onclick = () => modal.classList.remove("show");
     document.getElementById("modalCloseBtn2").onclick = () => modal.classList.remove("show");
     modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("show"); };
+
+    document.getElementById("copyBankBtn").onclick = async () => {
+      const text = `Account Name: THONGAM JITEN SINGH
+Account Number: 0484200100026249
+IFSC Code: PUNB0048420
+Bank: Punjab National Bank
+UPI ID: ${UPI_ID}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        document.getElementById("copyBankBtn").textContent = "✅ Copied Bank Details!";
+        setTimeout(() => document.getElementById("copyBankBtn").textContent = "📋 Copy Bank Details", 2000);
+      } catch (e) {
+        alert("Copy failed. Details:\n" + text);
+      }
+    };
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) return window.location.href = "login.html";
@@ -148,6 +192,7 @@
         msg.textContent = "Request submitted! Waiting for admin approval.";
         document.getElementById("amount").value = "";
         document.getElementById("ref").value = "";
+        refreshUpiLink();
       } catch (e) {
         msg.style.color = "#dc2626";
         msg.textContent = "Error: " + e.message;
