@@ -14,14 +14,17 @@
     button:hover { background: #1d4ed8; }
     .pay-btn { background: #0b7a3e; width: 100%; padding: 12px; font-size: 16px; margin-bottom: 10px; }
     .pay-btn:hover { background: #09632f; }
-    .bank-btn { background: #1d4ed8; width: 100%; padding: 12px; font-size: 16px; margin-bottom: 10px; }
-    .bank-btn:hover { background: #1e40af; }
     .status-pending { color: #d97706; font-weight: bold; }
     .status-approved { color: #16a34a; font-weight: bold; }
     .status-rejected { color: #dc2626; font-weight: bold; }
     .req-item { border-bottom: 1px solid #eee; padding: 10px 0; }
-    .upi-box { background: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; line-height: 1.6; }
-    .bank-box { background: #eff6ff; border: 1px solid #bfdbfe; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; line-height: 1.6; }
+    .upi-box { background: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; line-height: 1.8; }
+    .bank-box { background: #eff6ff; border: 1px solid #bfdbfe; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; line-height: 1.9; }
+
+    .copy-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed #dbeafe; }
+    .copy-row:last-child { border-bottom: none; }
+    .copy-btn { padding: 5px 10px; font-size: 12px; background: #2563eb; margin-top: 0; white-space: nowrap; }
+    .copy-btn:hover { background: #1d4ed8; }
 
     /* FLASH MODAL */
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; backdrop-filter: blur(3px); }
@@ -46,18 +49,33 @@
     <p>Your Balance: <strong id="balance">...</strong> tokens</p>
 
     <div class="upi-box">
-      <strong>💳 Pay via UPI / Paytm:</strong><br>
+      <strong>💳 Pay via UPI:</strong><br>
       Payee: <b>THONGAM JITEN SINGH</b><br>
-      UPI ID: <b>paytmqr2810050501011kyd7k@paytm</b>
+      UPI ID: <b>thongamjitensngh-6@okhdfcbank</b>
     </div>
 
     <div class="bank-box">
-      <strong>🏦 Bank Transfer (NEFT / IMPS / RTGS):</strong><br>
-      Account Name: <b>THONGAM JITEN SINGH</b><br>
-      Account Number: <b>0484200100026249</b><br>
-      IFSC Code: <b>PUNB0048420</b><br>
-      Bank: <b>Punjab National Bank</b><br>
-      <button class="bank-btn" id="copyBankBtn" style="margin-top:8px;">📋 Copy Bank Details</button>
+      <strong>🏦 Bank Transfer (NEFT / IMPS / RTGS):</strong>
+
+      <div class="copy-row">
+        <span>Account Name: <b>THONGAM JITEN SINGH</b></span>
+        <button class="copy-btn" data-copy="THONGAM JITEN SINGH">Copy</button>
+      </div>
+
+      <div class="copy-row">
+        <span>Account Number: <b>0484200100026249</b></span>
+        <button class="copy-btn" data-copy="0484200100026249">Copy</button>
+      </div>
+
+      <div class="copy-row">
+        <span>IFSC Code: <b>PUNB0048420</b></span>
+        <button class="copy-btn" data-copy="PUNB0048420">Copy</button>
+      </div>
+
+      <div class="copy-row">
+        <span>Bank Name: <b>Punjab National Bank</b></span>
+        <button class="copy-btn" data-copy="Punjab National Bank">Copy</button>
+      </div>
     </div>
 
     <button class="pay-btn" id="openQrBtn">💳 Pay via UPI / Show QR Code</button>
@@ -77,11 +95,11 @@
   <div class="modal-overlay" id="qrModal">
     <div class="modal-content">
       <button class="modal-close" id="modalCloseBtn">×</button>
-      <h3>💳 Pay via UPI / Paytm</h3>
-      <img src="qrc.jpg" alt="Paytm QR Code" class="qr-img" onerror="this.src='paytm-qr.png'">
+      <h3>💳 Pay via UPI</h3>
+      <img src="qrc.jpg" alt="UPI QR Code" class="qr-img" onerror="this.src='paytm-qr.png'">
       <div class="upi-id-text">
         Payee: <b>THONGAM JITEN SINGH</b><br>
-        UPI ID: <b>paytmqr2810050501011kyd7k@paytm</b>
+        UPI ID: <b>thongamjitensngh-6@okhdfcbank</b>
       </div>
       <a id="upiAppLink" href="#" style="display:block; margin-top:10px; text-decoration:none;">
         <button style="width:100%; background:#16a34a;" type="button">Open UPI App to Pay</button>
@@ -102,7 +120,7 @@
     const msg = document.getElementById("msg");
     const modal = document.getElementById("qrModal");
 
-    const UPI_ID = "paytmqr2810050501011kyd7k@paytm";
+    const UPI_ID = "thongamjitensngh-6@okhdfcbank";
     const PAYEE_NAME = "THONGAM JITEN SINGH";
 
     function buildUpiLink() {
@@ -127,20 +145,29 @@
     document.getElementById("modalCloseBtn2").onclick = () => modal.classList.remove("show");
     modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("show"); };
 
-    document.getElementById("copyBankBtn").onclick = async () => {
-      const text = `Account Name: THONGAM JITEN SINGH
-Account Number: 0484200100026249
-IFSC Code: PUNB0048420
-Bank: Punjab National Bank
-UPI ID: ${UPI_ID}`;
-      try {
-        await navigator.clipboard.writeText(text);
-        document.getElementById("copyBankBtn").textContent = "✅ Copied Bank Details!";
-        setTimeout(() => document.getElementById("copyBankBtn").textContent = "📋 Copy Bank Details", 2000);
-      } catch (e) {
-        alert("Copy failed. Details:\n" + text);
-      }
-    };
+    // Individual Copy buttons
+    document.querySelectorAll(".copy-btn").forEach(btn => {
+      btn.onclick = async () => {
+        const text = btn.dataset.copy;
+        try {
+          await navigator.clipboard.writeText(text);
+          const old = btn.textContent;
+          btn.textContent = "✅ Copied";
+          setTimeout(() => btn.textContent = old, 1500);
+        } catch (e) {
+          // fallback for WebView
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          const old = btn.textContent;
+          btn.textContent = "✅ Copied";
+          setTimeout(() => btn.textContent = old, 1500);
+        }
+      };
+    });
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) return window.location.href = "login.html";
