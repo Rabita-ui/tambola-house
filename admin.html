@@ -102,7 +102,9 @@
 
     <div class="card">
       <h3>3. Live Draw Control</h3>
-      <p style="font-size:13px;color:#555;">Draw starts automatically at <strong>drawTime</strong> once <strong>First Number</strong> is picked. Keep this page open while draw is running.</p>
+      <p style="font-size:13px;color:#555;">
+        Admin can pick the first number in advance — it will stay <strong>hidden</strong> until <strong>drawTime</strong> arrives, then reveal and auto-continue every 5 seconds.
+      </p>
       <div id="drawControls">Loading draws...</div>
     </div>
   </div>
@@ -266,6 +268,8 @@
           calledNumbers: [],
           currentNumberIndex: -1,
           firstNumberPicked: false,
+          firstPickedIndex: -1,
+          firstPickedNumber: null,
           winners: {},
           sequence: FIXED_SEQUENCE,
           activatedAt: serverTimestamp()
@@ -273,7 +277,7 @@
 
         await setDoc(doc(db, "draws", slot), payload, { merge: true });
         msg.style.color = "#16a34a";
-        msg.textContent = `New ${slot} activated! Deleted ${deletedCount} old ticket(s). Pick first number to start.`;
+        msg.textContent = `New ${slot} activated! Deleted ${deletedCount} old ticket(s). Pick first number in advance (hidden until draw time).`;
       } catch (e) {
         msg.style.color = "#dc2626";
         msg.textContent = "Error: " + e.message;
@@ -286,6 +290,8 @@
         calledNumbers: [],
         currentNumberIndex: -1,
         firstNumberPicked: false,
+        firstPickedIndex: -1,
+        firstPickedNumber: null,
         winners: {}
       });
       alert(`${slot} reset. Pick first number when ready.`);
@@ -375,7 +381,9 @@
       }
     }
 
-    // Robust auto-caller: uses simple getDoc + updateDoc, never killed by onSnapshot re-renders
+    // Robust auto-caller:
+    // 1. If drawTime reached & firstNumberPicked & calledNumbers is empty -> reveal firstPickedNumber
+    // 2. If calledNumbers already has first number -> call next number every 5s
     function startAutoCalling(slot) {
       if (autoTimers[slot]) return;
       autoTimers[slot] = setInterval(async () => {
@@ -384,7 +392,28 @@
           const snap = await getDoc(ref);
           const data = snap.data();
           if (!data || data.status !== "active" || !data.firstNumberPicked) return;
+
+          const drawTimeMs = data.drawTime?.toDate ? data.drawTime.toDate().getTime() : (data.drawTime ? new Date(data.drawTime).getTime() : 0);
+          const timeReached = drawTimeMs > 0 && Date.now() >= drawTimeMs;
+          if (!timeReached) return; // still waiting for draw time
+
           const seq = data.sequence || FIXED_SEQUENCE;
+          const called = data.calledNumbers || [];
+
+          // Step A: Reveal the pre-picked first number at draw start
+          if (called.length === 0) {
+            const startIdx = data.firstPickedIndex ?? 0;
+            const firstNum = data.firstPickedNumber ?? seq[startIdx];
+            const updated = {
+              currentNumberIndex: startIdx,
+              calledNumbers: [firstNum]
+            };
+            await updateDoc(ref, updated);
+            await awardWinnersIfNeeded(slot, { ...data, ...updated });
+            return;
+          }
+
+          // Step B: Continue calling next numbers
           const nextIdx = (data.currentNumberIndex ?? -1) + 1;
           if (nextIdx >= seq.length) {
             clearInterval(autoTimers[slot]);
@@ -394,7 +423,7 @@
           const num = seq[nextIdx];
           const updated = {
             currentNumberIndex: nextIdx,
-            calledNumbers: [...(data.calledNumbers || []), num]
+            calledNumbers: [...called, num]
           };
           await updateDoc(ref, updated);
           await awardWinnersIfNeeded(slot, { ...data, ...updated });
@@ -438,7 +467,6 @@
           const drawTimeMs = d.drawTime?.toDate ? d.drawTime.toDate().getTime() : (d.drawTime ? new Date(d.drawTime).getTime() : 0);
           const timeReached = drawTimeMs > 0 && Date.now() >= drawTimeMs;
 
-          // Only START auto-calling; never clear an already running timer unless draw is inactive/reset
           if (d.status === "active" && picked && timeReached) {
             startAutoCalling(slot);
           } else if (d.status !== "active" || !picked) {
@@ -459,24 +487,27 @@
               Full House: ${w.fullHouse ? '#' + w.fullHouse.ticketNumber + ' (' + (w.fullHouse.email || w.fullHouse.uid) + ') ' + (w.fullHouse.credited ? '✅' : '') : '—'}
             </div>`;
 
-          const pills = called.slice(-15).map(n => `<span class="called-pill">${n}</span>`).join(" ");
+          // Hide called info before draw time
+          const visibleCalled = timeReached ? called : [];
+          const lastVisible = timeReached && called.length ? called[called.length - 1] : "-";
+          const pills = visibleCalled.slice(-15).map(n => `<span class="called-pill">${n}</span>`).join(" ");
 
           let statusBadge = "";
           if (d.status === "active" && picked && timeReached) statusBadge = `<span class="status-badge status-live">LIVE</span>`;
-          else if (d.status === "active" && picked && !timeReached) statusBadge = `<span class="status-badge status-waiting">WAITING FOR TIME</span>`;
+          else if (d.status === "active" && picked && !timeReached) statusBadge = `<span class="status-badge status-waiting">WAITING FOR TIME (FIRST NUMBER HIDDEN)</span>`;
           else if (d.status === "active" && !picked) statusBadge = `<span class="status-badge status-waiting">PICK FIRST NUMBER TO START</span>`;
 
           inner.innerHTML = `
             <p>Status: <strong>${d.status}</strong> ${statusBadge} |
             Sold: <strong>${d.soldCount ?? 0}/300</strong> |
-            Called: <strong>${called.length}/90</strong> |
+            Called: <strong>${visibleCalled.length}/90</strong> |
             Price: <strong>${d.ticketPrice ?? 10}</strong> tokens</p>
             <p><strong>Prizes:</strong> Full House ${d.prizeFullHouse || "-"} |
             First Line ${d.prizeFirstLine || "-"} | Second Line ${d.prizeSecondLine || "-"} |
             Third Line ${d.prizeThirdLine || "-"} | Quick Five ${d.prizeQuickFive || "-"}</p>
             <p>Draw Time: <strong>${drawTimeMs ? new Date(drawTimeMs).toLocaleString() : "-"}</strong></p>
-            <p>First Number Picked: <strong>${picked ? "YES" : "NO"}</strong></p>
-            <p>Last Called: <span class="big-num">${called[called.length - 1] ?? "-"}</span></p>
+            <p>First Number Picked: <strong>${picked ? (timeReached ? "YES (Revealed)" : "YES (Hidden until Draw Time)") : "NO"}</strong></p>
+            <p>Last Called: <span class="big-num">${lastVisible}</span></p>
             <div class="called-list">${pills || "<span style='color:#888'>None yet</span>"}</div>
             ${winHtml}
 
@@ -504,11 +535,14 @@
             await updateDoc(doc(db, "draws", slot), {
               status: "active",
               firstNumberPicked: true,
-              currentNumberIndex: startIndex,
-              calledNumbers: [firstNum],
+              firstPickedIndex: startIndex,
+              firstPickedNumber: firstNum,
+              // Keep calledNumbers empty until drawTime arrives!
+              currentNumberIndex: -1,
+              calledNumbers: [],
               winners: {}
             });
-            alert(`First number ${firstNum} picked! Draw will auto-continue at draw time.`);
+            alert(`First number picked in advance (hidden until draw time). It will auto-reveal at draw time and continue automatically.`);
           };
           document.getElementById(`deactivate-${slot}`).onclick = () => {
             if (autoTimers[slot]) { clearInterval(autoTimers[slot]); delete autoTimers[slot]; }
