@@ -26,6 +26,25 @@
     .copy-btn { padding: 5px 10px; font-size: 12px; background: #2563eb; margin-top: 0; white-space: nowrap; }
     .copy-btn:hover { background: #1d4ed8; }
 
+    /* UPI app buttons styled as anchors */
+    .upi-link-btn {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      margin-top: 10px;
+      border-radius: 6px;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 15px;
+      text-align: center;
+      box-sizing: border-box;
+    }
+    .upi-general { background: #16a34a; }
+    .upi-phonepe { background: #5f259f; }
+    .upi-gpay { background: #1a73e8; }
+    .upi-paytm { background: #00b9f1; color: #000; }
+
     /* FLASH MODAL */
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; backdrop-filter: blur(3px); }
     .modal-overlay.show { display: flex; animation: fadeIn 0.2s ease; }
@@ -101,12 +120,16 @@
         Payee: <b>THONGAM JITEN SINGH</b><br>
         UPI ID: <b>thongamjitensngh-6@okhdfcbank</b>
       </div>
-      <a id="upiAppLink" href="#" style="display:block; margin-top:10px; text-decoration:none;">
-        <button style="width:100%; background:#16a34a;" type="button">Open UPI App to Pay</button>
-      </a>
+
+      <!-- Plain anchor links (no nested button) -->
+      <a id="upiAppLink" class="upi-link-btn upi-general" href="#">Open UPI App to Pay</a>
+      <a id="phonepeLink" class="upi-link-btn upi-phonepe" href="#">Pay with PhonePe</a>
+      <a id="gpayLink" class="upi-link-btn upi-gpay" href="#">Pay with GPay</a>
+      <a id="paytmLink" class="upi-link-btn upi-paytm" href="#">Pay with Paytm</a>
+
       <button style="width:100%; background:#6b7280; margin-top:8px;" id="modalCloseBtn2">Close</button>
       <p style="font-size:12px; color:#666; margin-top:8px;">
-        After paying, close this window, enter the Amount and Transaction Ref above, and click <b>Submit Request</b>.
+        If buttons don't open your app inside this WebView, scan the QR code using another phone or open this page in Chrome/Safari. After paying, enter Amount and Transaction Ref above, then click <b>Submit Request</b>.
       </p>
     </div>
   </div>
@@ -123,22 +146,48 @@
     const UPI_ID = "thongamjitensngh-6@okhdfcbank";
     const PAYEE_NAME = "THONGAM JITEN SINGH";
 
-    function buildUpiLink() {
+    function buildUpiParams() {
       const amt = Number(document.getElementById("amount").value) || 0;
-      let link = `upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(PAYEE_NAME)}&cu=INR`;
-      if (amt > 0) link += `&am=${amt}`;
-      return link;
+      const params = new URLSearchParams({
+        pa: UPI_ID,
+        pn: PAYEE_NAME,
+        cu: "INR"
+      });
+      if (amt > 0) params.set("am", String(amt));
+      return params.toString();
     }
 
-    function refreshUpiLink() {
+    function buildUpiLink() {
+      return "upi://pay?" + buildUpiParams();
+    }
+
+    function buildIntentLink(scheme) {
+      const query = buildUpiParams();
+      // Android intent format with package/scheme fallback to upi://
+      if (scheme === "phonepe") {
+        return `phonepe://pay?${query}`;
+      }
+      if (scheme === "gpay") {
+        return `tez://upi/pay?${query}`;
+      }
+      if (scheme === "paytm") {
+        return `paytmmp://pay?${query}`;
+      }
+      return `upi://pay?${query}`;
+    }
+
+    function refreshUpiLinks() {
       document.getElementById("upiAppLink").href = buildUpiLink();
+      document.getElementById("phonepeLink").href = buildIntentLink("phonepe");
+      document.getElementById("gpayLink").href = buildIntentLink("gpay");
+      document.getElementById("paytmLink").href = buildIntentLink("paytm");
     }
 
-    document.getElementById("amount").oninput = refreshUpiLink;
-    refreshUpiLink();
+    document.getElementById("amount").oninput = refreshUpiLinks;
+    refreshUpiLinks();
 
     document.getElementById("openQrBtn").onclick = () => {
-      refreshUpiLink();
+      refreshUpiLinks();
       modal.classList.add("show");
     };
     document.getElementById("modalCloseBtn").onclick = () => modal.classList.remove("show");
@@ -155,7 +204,6 @@
           btn.textContent = "✅ Copied";
           setTimeout(() => btn.textContent = old, 1500);
         } catch (e) {
-          // fallback for WebView
           const ta = document.createElement("textarea");
           ta.value = text;
           document.body.appendChild(ta);
@@ -219,7 +267,7 @@
         msg.textContent = "Request submitted! Waiting for admin approval.";
         document.getElementById("amount").value = "";
         document.getElementById("ref").value = "";
-        refreshUpiLink();
+        refreshUpiLinks();
       } catch (e) {
         msg.style.color = "#dc2626";
         msg.textContent = "Error: " + e.message;
