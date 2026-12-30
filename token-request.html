@@ -12,13 +12,12 @@
     input { padding: 10px; margin: 6px 0; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 6px; }
     button { padding: 10px 16px; background: #2563eb; color: #fff; border: none; border-radius: 6px; cursor: pointer; margin-top: 8px; font-weight: 500; }
     button:hover { background: #1d4ed8; }
-    .pay-btn { background: #0b7a3e; width: 100%; padding: 12px; font-size: 16px; margin-bottom: 10px; }
+    .pay-btn { background: #0b7a3e; width: 100%; padding: 12px; font-size: 16px; margin-bottom: 10px; display: block; text-align: center; text-decoration: none; color: #fff; border-radius: 6px; font-weight: 600; }
     .pay-btn:hover { background: #09632f; }
     .status-pending { color: #d97706; font-weight: bold; }
     .status-approved { color: #16a34a; font-weight: bold; }
     .status-rejected { color: #dc2626; font-weight: bold; }
     .req-item { border-bottom: 1px solid #eee; padding: 10px 0; }
-    .upi-box { background: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; line-height: 1.8; }
     .bank-box { background: #eff6ff; border: 1px solid #bfdbfe; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; line-height: 1.9; }
 
     .copy-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed #dbeafe; }
@@ -26,33 +25,13 @@
     .copy-btn { padding: 5px 10px; font-size: 12px; background: #2563eb; margin-top: 0; white-space: nowrap; }
     .copy-btn:hover { background: #1d4ed8; }
 
-    /* UPI app buttons styled as anchors */
-    .upi-link-btn {
-      display: block;
-      width: 100%;
-      padding: 12px;
-      margin-top: 10px;
-      border-radius: 6px;
-      color: #fff;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 15px;
-      text-align: center;
-      box-sizing: border-box;
-    }
-    .upi-general { background: #16a34a; }
-    .upi-phonepe { background: #5f259f; }
-    .upi-gpay { background: #1a73e8; }
-    .upi-paytm { background: #00b9f1; color: #000; }
-
     /* FLASH MODAL */
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; backdrop-filter: blur(3px); }
     .modal-overlay.show { display: flex; animation: fadeIn 0.2s ease; }
-    .modal-content { background: #fff; padding: 22px; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.35); max-width: 440px; width: 100%; position: relative; animation: zoomPop 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28); text-align: center; }
+    .modal-content { background: #fff; padding: 22px; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.35); max-width: 420px; width: 100%; position: relative; animation: zoomPop 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28); text-align: center; }
     .modal-close { position: absolute; top: 10px; right: 14px; background: #ef4444; color: #fff; border: none; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; font-weight: bold; cursor: pointer; line-height: 34px; padding: 0; }
     .modal-close:hover { background: #dc2626; }
-    .qr-img { width: 100%; max-width: 340px; border-radius: 10px; border: 1px solid #ddd; margin: 10px auto; display: block; }
-    .upi-id-text { font-size: 13px; color: #555; word-break: break-all; margin: 8px 0; }
+    .qr-img { width: 100%; max-width: 320px; border-radius: 10px; border: 1px solid #ddd; margin: 10px auto; display: block; }
 
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes zoomPop { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
@@ -67,11 +46,8 @@
   <div class="card">
     <p>Your Balance: <strong id="balance">...</strong> tokens</p>
 
-    <div class="upi-box">
-      <strong>💳 Pay via UPI:</strong><br>
-      Payee: <b>THONGAM JITEN SINGH</b><br>
-      UPI ID: <b>thongamjitensngh-6@okhdfcbank</b>
-    </div>
+    <!-- Direct UPI App link (no payee/UPI ID shown) -->
+    <a id="directUpiBtn" class="pay-btn" href="#">💳 Pay via UPI App</a>
 
     <div class="bank-box">
       <strong>🏦 Bank Transfer (NEFT / IMPS / RTGS):</strong>
@@ -97,7 +73,7 @@
       </div>
     </div>
 
-    <button class="pay-btn" id="openQrBtn">💳 Pay via UPI / Show QR Code</button>
+    <button class="pay-btn" id="openQrBtn" style="background:#d97706;">📱 Show QR Code</button>
 
     <input id="amount" type="number" placeholder="Tokens requested (e.g. 100)" min="1">
     <input id="ref" type="text" placeholder="Transaction Ref / UTR / Note">
@@ -110,26 +86,16 @@
     <div id="history">Loading...</div>
   </div>
 
-  <!-- QR FLASH MODAL -->
+  <!-- QR FLASH MODAL (no Payee / UPI text shown) -->
   <div class="modal-overlay" id="qrModal">
     <div class="modal-content">
       <button class="modal-close" id="modalCloseBtn">×</button>
-      <h3>💳 Pay via UPI</h3>
-      <img src="qrc.jpg" alt="UPI QR Code" class="qr-img" onerror="this.src='paytm-qr.png'">
-      <div class="upi-id-text">
-        Payee: <b>THONGAM JITEN SINGH</b><br>
-        UPI ID: <b>thongamjitensngh-6@okhdfcbank</b>
-      </div>
-
-      <!-- Plain anchor links (no nested button) -->
-      <a id="upiAppLink" class="upi-link-btn upi-general" href="#">Open UPI App to Pay</a>
-      <a id="phonepeLink" class="upi-link-btn upi-phonepe" href="#">Pay with PhonePe</a>
-      <a id="gpayLink" class="upi-link-btn upi-gpay" href="#">Pay with GPay</a>
-      <a id="paytmLink" class="upi-link-btn upi-paytm" href="#">Pay with Paytm</a>
-
+      <h3>💳 Scan & Pay via UPI</h3>
+      <img src="qrc.jpg" alt="Payment QR Code" class="qr-img" onerror="this.src='paytm-qr.png'">
+      <a id="upiAppLink" class="pay-btn" href="#" style="margin-top:12px;">Open UPI App to Pay</a>
       <button style="width:100%; background:#6b7280; margin-top:8px;" id="modalCloseBtn2">Close</button>
       <p style="font-size:12px; color:#666; margin-top:8px;">
-        If buttons don't open your app inside this WebView, scan the QR code using another phone or open this page in Chrome/Safari. After paying, enter Amount and Transaction Ref above, then click <b>Submit Request</b>.
+        After paying, close this window, enter the Amount and Transaction Ref above, then click <b>Submit Request</b>.
       </p>
     </div>
   </div>
@@ -143,44 +109,21 @@
     const msg = document.getElementById("msg");
     const modal = document.getElementById("qrModal");
 
+    // Internal payee values (not displayed on screen)
     const UPI_ID = "thongamjitensngh-6@okhdfcbank";
     const PAYEE_NAME = "THONGAM JITEN SINGH";
 
-    function buildUpiParams() {
-      const amt = Number(document.getElementById("amount").value) || 0;
-      const params = new URLSearchParams({
-        pa: UPI_ID,
-        pn: PAYEE_NAME,
-        cu: "INR"
-      });
-      if (amt > 0) params.set("am", String(amt));
-      return params.toString();
-    }
-
     function buildUpiLink() {
-      return "upi://pay?" + buildUpiParams();
-    }
-
-    function buildIntentLink(scheme) {
-      const query = buildUpiParams();
-      // Android intent format with package/scheme fallback to upi://
-      if (scheme === "phonepe") {
-        return `phonepe://pay?${query}`;
-      }
-      if (scheme === "gpay") {
-        return `tez://upi/pay?${query}`;
-      }
-      if (scheme === "paytm") {
-        return `paytmmp://pay?${query}`;
-      }
-      return `upi://pay?${query}`;
+      const amt = Number(document.getElementById("amount").value) || 0;
+      let link = `upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(PAYEE_NAME)}&cu=INR`;
+      if (amt > 0) link += `&am=${amt}`;
+      return link;
     }
 
     function refreshUpiLinks() {
-      document.getElementById("upiAppLink").href = buildUpiLink();
-      document.getElementById("phonepeLink").href = buildIntentLink("phonepe");
-      document.getElementById("gpayLink").href = buildIntentLink("gpay");
-      document.getElementById("paytmLink").href = buildIntentLink("paytm");
+      const link = buildUpiLink();
+      document.getElementById("directUpiBtn").href = link;
+      document.getElementById("upiAppLink").href = link;
     }
 
     document.getElementById("amount").oninput = refreshUpiLinks;
