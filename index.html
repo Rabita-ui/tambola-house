@@ -7,8 +7,7 @@
   <style>
     body { font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: #f8f9fa; }
     header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 15px 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
-    
-    /* Navigation buttons */
+
     nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     nav a {
       display: inline-block;
@@ -33,7 +32,6 @@
     .prizes { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: 14px; }
     .prize-pill { background: #eff6ff; padding: 4px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
 
-    /* Telegram Buttons */
     .telegram-links {
       display: flex;
       gap: 10px;
@@ -43,7 +41,7 @@
     .tg-btn {
       display: inline-block;
       padding: 10px 16px;
-      background: #2563eb;
+      background: #0088cc;
       color: #fff;
       text-decoration: none;
       border-radius: 6px;
@@ -51,9 +49,9 @@
       font-size: 14px;
       text-align: center;
     }
-    .tg-btn:hover { background: #1d4ed8; }
-    .tg-btn.group-btn { background: #0b7a3e; }
-    .tg-btn.group-btn:hover { background: #09632f; }
+    .tg-btn:hover { background: #006699; }
+    .tg-btn.group-btn { background: #229ed9; }
+    .tg-btn.group-btn:hover { background: #1b87ba; }
   </style>
 </head>
 <body>
@@ -70,12 +68,12 @@
     </nav>
   </header>
 
-  <!-- Telegram Links -->
+  <!-- Telegram Links: direct deep link to app, web fallback -->
   <div class="telegram-links">
-    <a class="tg-btn" href="https://t.me/THJS1" target="_blank" rel="noopener">
+    <a class="tg-btn" id="tgServiceBtn" href="tg://resolve?domain=THJS1">
       💬 Customer Service (Telegram)
     </a>
-    <a class="tg-btn group-btn" href="https://t.me/+Ww5ish8HB5Y1Yzll" target="_blank" rel="noopener">
+    <a class="tg-btn group-btn" id="tgGroupBtn" href="tg://join?invite=Ww5ish8HB5Y1Yzll">
       👥 Join Housie Lovers Group
     </a>
   </div>
@@ -128,6 +126,34 @@
       });
       list.innerHTML = html;
     });
+
+    // Force Telegram app deep-link on click, with web fallback if app not installed
+    function openTelegramApp(appScheme, webFallback) {
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isMobile) {
+        window.location.href = appScheme;
+        setTimeout(() => {
+          window.location.href = webFallback;
+        }, 1200);
+      } else {
+        // Desktop browsers will also try tg:// if Telegram Desktop is registered,
+        // and fall back to web if not.
+        window.location.href = appScheme;
+        setTimeout(() => {
+          window.open(webFallback, "_blank");
+        }, 1200);
+      }
+    }
+
+    document.getElementById("tgServiceBtn").onclick = (e) => {
+      e.preventDefault();
+      openTelegramApp("tg://resolve?domain=THJS1", "https://t.me/THJS1");
+    };
+
+    document.getElementById("tgGroupBtn").onclick = (e) => {
+      e.preventDefault();
+      openTelegramApp("tg://join?invite=Ww5ish8HB5Y1Yzll", "https://t.me/+Ww5ish8HB5Y1Yzll");
+    };
   </script>
 </body>
 </html>
