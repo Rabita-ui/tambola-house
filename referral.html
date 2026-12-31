@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Referral Program - Tambola House</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 700px; margin: 20px auto; padding: 20px; background: #f8f9fa; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    nav a { margin-left: 12px; text-decoration: none; color: #333; font-weight: 500; }
+    .card { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    .code-box { background: #eff6ff; border: 2px dashed #2563eb; padding: 14px; border-radius: 8px; text-align: center; font-size: 22px; font-weight: bold; letter-spacing: 2px; margin: 12px 0; }
+    button { padding: 10px 16px; background: #2563eb; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; }
+    button:hover { background: #1d4ed8; }
+    .ref-item { border-bottom: 1px solid #eee; padding: 10px 0; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>🎁 Referral Program</h2>
+    <nav><a href="index.html">← Home</a></nav>
+  </header>
+
+  <div class="card">
+    <p>Share your referral code. When your friends deposit tokens and admin approves their request, you earn <strong>10% commission</strong> automatically!</p>
+    <div class="code-box" id="refCode">...</div>
+    <button id="copyCodeBtn">📋 Copy Referral Code</button>
+    <p id="msg" style="font-weight:bold;"></p>
+  </div>
+
+  <div class="card">
+    <h3>Your Referral Stats</h3>
+    <p>Total Referrals: <strong id="totalRefs">0</strong></p>
+    <p>Total Referral Earnings: <strong id="totalEarned">0</strong> tokens</p>
+  </div>
+
+  <div class="card">
+    <h3>Referred Users & Earnings</h3>
+    <div id="refList">Loading...</div>
+  </div>
+
+  <script type="module">
+    import { auth, db } from "./js/firebase-config.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { doc, getDoc, setDoc, onSnapshot, collection, query, where } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    let currentUser = null;
+    const msg = document.getElementById("msg");
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) return window.location.href = "login.html";
+      currentUser = user;
+
+      const userRef = doc(db, "users", user.uid);
+      const snap = await getDoc(userRef);
+      let code = snap.data()?.referralCode;
+
+      if (!code) {
+        // Generate short code from UID
+        code = user.uid.slice(0, 6).toUpperCase();
+        await setDoc(userRef, { referralCode: code }, { merge: true });
+      }
+      document.getElementById("refCode").textContent = code;
+
+      document.getElementById("copyCodeBtn").onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(code);
+          msg.style.color = "#16a34a";
+          msg.textContent = "Code copied!";
+        } catch {
+          msg.style.color = "#dc2626";
+          msg.textContent = "Copy failed";
+        }
+      };
+
+      // Listen to referrals where this user is referrer
+      const q = query(collection(db, "referrals"), where("referrerUid", "==", user.uid));
+      onSnapshot(q, (refSnap) => {
+        const refs = refSnap.docs.map(d => d.data());
+        document.getElementById("totalRefs").textContent = refs.length;
+        const totalEarned = refs.reduce((sum, r) => sum + (r.totalCommission || 0), 0);
+        document.getElementById("totalEarned").textContent = totalEarned;
+
+        if (!refs.length) {
+          document.getElementById("refList").textContent = "No referrals yet.";
+          return;
+        }
+        document.getElementById("refList").innerHTML = refs.map(r => `
+          <div class="ref-item">
+            <span>${r.referredEmail || r.referredUid}</span>
+            <span>Commission: <b>${r.totalCommission || 0}</b> tokens</span>
+          </div>
+        `).join("");
+      });
+    });
+  </script>
+</body>
+</html>
