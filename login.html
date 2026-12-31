@@ -20,8 +20,9 @@
 <body>
   <div class="box">
     <h2>🎲 Tambola House</h2>
-    <input id="email" type="email" placeholder="Email (e.g. thongamrabitaad@gmail.com)">
+    <input id="email" type="email" placeholder="Email">
     <input id="password" type="password" placeholder="Password (min 6 chars)">
+    <input id="refCode" type="text" placeholder="Referral Code (optional)">
     <button id="loginBtn">Login</button>
     <button id="registerBtn">Register New Account</button>
     <div id="msg"></div>
@@ -29,8 +30,9 @@
   </div>
 
   <script type="module">
-    import { auth, ensureUserDoc } from "./js/firebase-config.js";
+    import { auth, db, ensureUserDoc } from "./js/firebase-config.js";
     import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { collection, query, where, getDocs, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     const msg = document.getElementById("msg");
 
@@ -38,8 +40,6 @@
       msg.textContent = "";
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
-      if (!email || !password) return msg.textContent = "Please enter email and password.";
-
       try {
         const cred = await signInWithEmailAndPassword(auth, email, password);
         await ensureUserDoc(cred.user);
@@ -53,11 +53,40 @@
       msg.textContent = "";
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
+      const refCode = document.getElementById("refCode").value.trim().toUpperCase();
+
       if (!email || password.length < 6) return msg.textContent = "Enter valid email and password (min 6 chars).";
 
       try {
         const cred = await createUserWithEmailAndPassword(auth, email, password);
         await ensureUserDoc(cred.user);
+
+        // Ensure own referral code exists
+        const ownCode = cred.user.uid.slice(0, 6).toUpperCase();
+        await setDoc(doc(db, "users", cred.user.uid), { referralCode: ownCode }, { merge: true });
+
+        // If referral code entered, find referrer and link
+        if (refCode) {
+          const q = query(collection(db, "users"), where("referralCode", "==", refCode));
+          const snap = await getDocs(q);
+          if (!snap.empty) {
+            const referrerDoc = snap.docs[0];
+            const referrerUid = referrerDoc.id;
+            if (referrerUid !== cred.user.uid) {
+              // Save referredBy on new user
+              await setDoc(doc(db, "users", cred.user.uid), { referredBy: referrerUid }, { merge: true });
+              // Create referral record
+              await setDoc(doc(collection(db, "referrals")), {
+                referrerUid,
+                referredUid: cred.user.uid,
+                referredEmail: email,
+                totalCommission: 0,
+                createdAt: serverTimestamp()
+              });
+            }
+          }
+        }
+
         window.location.href = "index.html";
       } catch (e) {
         msg.textContent = e.message;
