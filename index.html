@@ -32,29 +32,62 @@
     .prizes { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: 14px; }
     .prize-pill { background: #eff6ff; padding: 4px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
 
-    .telegram-links {
+    /* Floating Telegram buttons */
+    .tg-floating {
+      position: fixed;
+      right: 16px;
+      top: 50%;
+      transform: translateY(-50%);
       display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 20px;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 999;
     }
-    .tg-btn {
-      display: inline-block;
-      padding: 10px 16px;
-      background: #0088cc;
+    .tg-float-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      border-radius: 30px;
       color: #fff;
       text-decoration: none;
-      border-radius: 6px;
-      font-weight: 500;
+      font-weight: 600;
       font-size: 14px;
-      text-align: center;
+      box-shadow: 0 4px 14px rgba(0,0,0,.2);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+      white-space: nowrap;
     }
-    .tg-btn:hover { background: #006699; }
-    .tg-btn.group-btn { background: #229ed9; }
-    .tg-btn.group-btn:hover { background: #1b87ba; }
+    .tg-float-btn:hover { transform: translateX(-4px); opacity: 0.95; }
+    .tg-service { background: #0088cc; }
+    .tg-group { background: #229ed9; }
+
+    /* On small mobile screens, place floating buttons bottom-right */
+    @media (max-width: 600px) {
+      .tg-floating {
+        right: 10px;
+        bottom: 14px;
+        top: auto;
+        transform: none;
+      }
+      .tg-float-btn {
+        padding: 10px 14px;
+        font-size: 13px;
+      }
+    }
   </style>
 </head>
 <body>
+
+  <!-- Floating Telegram Links -->
+  <div class="tg-floating">
+    <a class="tg-float-btn tg-service" id="tgServiceBtn" href="tg://resolve?domain=THJS1">
+      💬 Customer Care
+    </a>
+    <a class="tg-float-btn tg-group" id="tgGroupBtn" href="tg://join?invite=Ww5ish8HB5Y1Yzll">
+      👥 Housie Lovers Group
+    </a>
+  </div>
+
   <header>
     <h1>🎲 Tambola House</h1>
     <nav>
@@ -67,16 +100,6 @@
       <a href="login.html" id="authLink" class="login-btn">Login</a>
     </nav>
   </header>
-
-  <!-- Telegram Links: direct deep link to app, web fallback -->
-  <div class="telegram-links">
-    <a class="tg-btn" id="tgServiceBtn" href="tg://resolve?domain=THJS1">
-      💬 Customer Service (Telegram)
-    </a>
-    <a class="tg-btn group-btn" id="tgGroupBtn" href="tg://join?invite=Ww5ish8HB5Y1Yzll">
-      👥 Join Housie Lovers Group
-    </a>
-  </div>
 
   <div class="card">
     <h2>Draws</h2>
@@ -127,21 +150,15 @@
       list.innerHTML = html;
     });
 
-    // Force Telegram app deep-link on click, with web fallback if app not installed
+    // Telegram app deep-link with web fallback
     function openTelegramApp(appScheme, webFallback) {
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
       if (isMobile) {
         window.location.href = appScheme;
-        setTimeout(() => {
-          window.location.href = webFallback;
-        }, 1200);
+        setTimeout(() => { window.location.href = webFallback; }, 1200);
       } else {
-        // Desktop browsers will also try tg:// if Telegram Desktop is registered,
-        // and fall back to web if not.
         window.location.href = appScheme;
-        setTimeout(() => {
-          window.open(webFallback, "_blank");
-        }, 1200);
+        setTimeout(() => { window.open(webFallback, "_blank"); }, 1200);
       }
     }
 
