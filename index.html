@@ -32,6 +32,14 @@
     .prizes { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: 14px; }
     .prize-pill { background: #eff6ff; padding: 4px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
 
+    /* Referral box on home */
+    .ref-box { background: #f0fdf4; border: 1px solid #bbf7d0; padding: 16px; border-radius: 8px; margin-bottom: 20px; }
+    .ref-code-big { font-size: 24px; font-weight: bold; letter-spacing: 2px; color: #166534; margin: 8px 0; }
+    .ref-link-text { font-size: 13px; word-break: break-all; background: #fff; padding: 8px; border-radius: 6px; border: 1px solid #ddd; margin: 8px 0; }
+    .ref-btn { padding: 8px 14px; background: #16a34a; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; margin-right: 8px; margin-top: 4px; }
+    .ref-btn:hover { background: #15803d; }
+    .ref-msg { font-weight: bold; color: #16a34a; margin-top: 6px; font-size: 13px; }
+
     /* Floating Telegram buttons */
     .tg-floating {
       position: fixed;
@@ -61,7 +69,6 @@
     .tg-service { background: #0088cc; }
     .tg-group { background: #229ed9; }
 
-    /* On small mobile screens, place floating buttons bottom-right */
     @media (max-width: 600px) {
       .tg-floating {
         right: 10px;
@@ -94,6 +101,7 @@
       <a href="index.html">Home</a>
       <a href="token-request.html">Token Request</a>
       <a href="withdraw-request.html">Withdraw</a>
+      <a href="referral.html">Referral</a>
       <a href="book-ticket.html">Book Ticket</a>
       <a href="live-draw.html">Live Draw</a>
       <a href="admin.html" class="admin-btn">Admin</a>
@@ -101,26 +109,81 @@
     </nav>
   </header>
 
+  <!-- User's Referral Code & Link (visible when logged in) -->
+  <div class="card" id="refCard" style="display:none;">
+    <h3>🎁 Your Referral Code & Link</h3>
+    <p style="font-size:13px; color:#555;">Share this with friends. You earn 5% commission when they deposit tokens!</p>
+    <div>Code: <span class="ref-code-big" id="homeRefCode">...</span></div>
+    <button class="ref-btn" id="copyHomeCode">📋 Copy Code</button>
+    <div class="ref-link-text" id="homeRefLink">...</div>
+    <button class="ref-btn" id="copyHomeLink">🔗 Copy Referral Link</button>
+    <div class="ref-msg" id="refCopyMsg"></div>
+  </div>
+
   <div class="card">
     <h2>Draws</h2>
     <div id="drawsList">Loading...</div>
   </div>
 
   <script type="module">
-    import { db, auth } from "./js/firebase-config.js";
-    import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { auth, db } from "./js/firebase-config.js";
+    import { collection, onSnapshot, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
-    onAuthStateChanged(auth, (user) => {
+    function copyText(text, msgEl, label) {
+      const done = () => {
+        msgEl.textContent = label + " copied!";
+        setTimeout(() => msgEl.textContent = "", 2000);
+      };
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+    function fallbackCopy(text, done) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); } catch {}
+      document.body.removeChild(ta);
+    }
+
+    onAuthStateChanged(auth, async (user) => {
       const link = document.getElementById("authLink");
+      const refCard = document.getElementById("refCard");
+
       if (user) {
         link.textContent = "Logout";
         link.title = "Logout (" + user.email + ")";
         link.href = "#";
         link.onclick = (e) => { e.preventDefault(); auth.signOut(); };
+
+        // Load/generate referral code for logged in user
+        refCard.style.display = "block";
+        const userRef = doc(db, "users", user.uid);
+        const snap = await getDoc(userRef);
+        let code = snap.data()?.referralCode;
+
+        if (!code) {
+          code = user.uid.slice(0, 6).toUpperCase();
+          await setDoc(userRef, { referralCode: code }, { merge: true });
+        }
+
+        const baseUrl = window.location.origin + window.location.pathname.replace(/index\.html$/, "");
+        const refLink = `${baseUrl}login.html?ref=${code}`;
+
+        document.getElementById("homeRefCode").textContent = code;
+        document.getElementById("homeRefLink").textContent = refLink;
+
+        const msgEl = document.getElementById("refCopyMsg");
+        document.getElementById("copyHomeCode").onclick = () => copyText(code, msgEl, "Code");
+        document.getElementById("copyHomeLink").onclick = () => copyText(refLink, msgEl, "Link");
       } else {
         link.textContent = "Login";
         link.href = "login.html";
+        refCard.style.display = "none";
       }
     });
 
@@ -150,7 +213,6 @@
       list.innerHTML = html;
     });
 
-    // Telegram app deep-link with web fallback
     function openTelegramApp(appScheme, webFallback) {
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
       if (isMobile) {
