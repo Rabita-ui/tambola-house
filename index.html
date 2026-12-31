@@ -7,15 +7,33 @@
   <style>
     body { font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: #f8f9fa; }
     header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 15px 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
-    nav a { margin-left: 15px; text-decoration: none; color: #333; font-weight: 500; }
-    nav a:hover { color: #2563eb; }
+    
+    /* Navigation buttons */
+    nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    nav a {
+      display: inline-block;
+      padding: 8px 14px;
+      background: #2563eb;
+      color: #fff;
+      text-decoration: none;
+      border-radius: 6px;
+      font-weight: 500;
+      font-size: 14px;
+      text-align: center;
+    }
+    nav a:hover { background: #1d4ed8; }
+    nav a.admin-btn { background: #6b7280; }
+    nav a.admin-btn:hover { background: #4b5563; }
+    nav a.login-btn { background: #0b7a3e; }
+    nav a.login-btn:hover { background: #09632f; }
+
     .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; }
     .active-draw { border-left: 4px solid #16a34a; }
     .inactive-draw { border-left: 4px solid #9ca3af; opacity: 0.85; }
     .prizes { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: 14px; }
     .prize-pill { background: #eff6ff; padding: 4px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
 
-    /* Telegram Buttons (matching original site button style) */
+    /* Telegram Buttons */
     .telegram-links {
       display: flex;
       gap: 10px;
@@ -32,7 +50,6 @@
       font-weight: 500;
       font-size: 14px;
       text-align: center;
-      box-sizing: border-box;
     }
     .tg-btn:hover { background: #1d4ed8; }
     .tg-btn.group-btn { background: #0b7a3e; }
@@ -48,8 +65,8 @@
       <a href="withdraw-request.html">Withdraw</a>
       <a href="book-ticket.html">Book Ticket</a>
       <a href="live-draw.html">Live Draw</a>
-      <a href="admin.html">Admin</a>
-      <a href="login.html" id="authLink">Login</a>
+      <a href="admin.html" class="admin-btn">Admin</a>
+      <a href="login.html" id="authLink" class="login-btn">Login</a>
     </nav>
   </header>
 
@@ -76,7 +93,8 @@
     onAuthStateChanged(auth, (user) => {
       const link = document.getElementById("authLink");
       if (user) {
-        link.textContent = "Logout (" + user.email + ")";
+        link.textContent = "Logout";
+        link.title = "Logout (" + user.email + ")";
         link.href = "#";
         link.onclick = (e) => { e.preventDefault(); auth.signOut(); };
       } else {
@@ -89,7 +107,7 @@
     onSnapshot(drawsRef, (snap) => {
       const list = document.getElementById("drawsList");
       if (snap.empty) return list.textContent = "No draws yet.";
-      
+
       let html = "";
       snap.forEach(docSnap => {
         const d = docSnap.data();
