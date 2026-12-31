@@ -5,106 +5,84 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Tambola House - Home</title>
   <style>
-    body { 
-      font-family: system-ui, sans-serif; 
-      max-width: 900px; 
-      margin: 0 auto; 
-      padding: 20px; 
-      background: #f8f9fa; 
-    }
-
-    header { 
-      display: flex; 
-      justify-content: space-between; 
-      align-items: center; 
-      background: #fff; 
-      padding: 15px 20px; 
-      border-radius: 8px; 
-      box-shadow: 0 1px 4px rgba(0,0,0,.1); 
-      margin-bottom: 20px; 
-      flex-wrap: wrap; 
-      gap: 12px; 
-    }
-
-    header h1 {
-      margin: 0;
-      font-size: 1.5rem;
-    }
-
-    nav { 
-      display: flex; 
-      flex-wrap: wrap; 
-      gap: 8px; 
-      width: 100%;
-    }
-
-    nav a { 
-      display: inline-block;
-      background-color: #2563eb;
-      color: #ffffff; 
-      text-decoration: none; 
-      font-weight: 500; 
-      font-size: 14px;
-      padding: 8px 12px;
-      border-radius: 6px;
-      text-align: center;
-      transition: background 0.2s;
-      max-width: 100%;
-      word-break: break-word;
-      overflow-wrap: anywhere;
-    }
-
-    nav a:hover { 
-      background-color: #1d4ed8; 
-    }
-
-    #authLink {
-      background-color: #6b7280;
-      font-size: 12px;
-    }
-
-    #authLink:hover {
-      background-color: #4b5563;
-    }
-
-    /* On mobile screens: 2 buttons per row, except long email spans full width if needed */
-    @media (max-width: 600px) {
-      header {
-        flex-direction: column;
-        align-items: stretch;
-      }
-
-      nav a {
-        flex: 1 1 calc(50% - 8px);
-      }
-
-      #authLink {
-        flex: 1 1 100%;
-      }
-    }
-
-    .card { 
-      background: #fff; 
-      padding: 20px; 
-      border-radius: 8px; 
-      box-shadow: 0 1px 4px rgba(0,0,0,.1); 
-      margin-bottom: 20px; 
-    }
-
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: #f8f9fa; }
+    header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 15px 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    nav a { margin-left: 15px; text-decoration: none; color: #333; font-weight: 500; }
+    nav a:hover { color: #2563eb; }
+    .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; }
     .active-draw { border-left: 4px solid #16a34a; }
     .inactive-draw { border-left: 4px solid #9ca3af; opacity: 0.85; }
+    .prizes { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: 14px; }
+    .prize-pill { background: #eff6ff; padding: 4px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
+
+    /* FLOATING SIDEBAR TELEGRAM LINKS */
+    .tg-sidebar {
+      position: fixed;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 999;
+    }
+    .tg-side-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      text-decoration: none;
+      font-size: 24px;
+      box-shadow: 0 4px 12px rgba(0,0,0,.25);
+      transition: transform 0.15s ease;
+      position: relative;
+    }
+    .tg-side-btn:hover { transform: scale(1.1); }
+    .tg-service { background: #0088cc; }
+    .tg-group { background: #229ed9; }
+    .tg-side-btn span.tip {
+      display: none;
+      position: absolute;
+      right: 62px;
+      white-space: nowrap;
+      background: #111827;
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: system-ui, sans-serif;
+    }
+    .tg-side-btn:hover span.tip { display: block; }
+    @media (max-width: 600px) {
+      .tg-sidebar { right: 8px; bottom: 16px; top: auto; transform: none; }
+      .tg-side-btn { width: 46px; height: 46px; font-size: 20px; }
+    }
   </style>
 </head>
 <body>
+
+  <!-- Floating Telegram Sidebar -->
+  <div class="tg-sidebar">
+    <a class="tg-side-btn tg-service" href="https://t.me/THJS1" target="_blank" rel="noopener" title="Customer Service">
+      💬<span class="tip">Customer Service</span>
+    </a>
+    <a class="tg-side-btn tg-group" href="https://t.me/+Ww5ish8HB5Y1Yzll" target="_blank" rel="noopener" title="Community Group">
+      👥<span class="tip">Join Housie Lovers Group</span>
+    </a>
+  </div>
+
   <header>
     <h1>🎲 Tambola House</h1>
     <nav>
       <a href="index.html">Home</a>
       <a href="token-request.html">Token Request</a>
+      <a href="withdraw-request.html">Withdraw</a>
       <a href="book-ticket.html">Book Ticket</a>
       <a href="live-draw.html">Live Draw</a>
       <a href="admin.html">Admin</a>
-      <a href="withdraw-request.html">Withdraw</a>
       <a href="login.html" id="authLink">Login</a>
     </nav>
   </header>
@@ -144,7 +122,13 @@
           <div class="card ${cls}">
             <h3>${docSnap.id} — Status: <span style="color:${d.status === 'active' ? '#16a34a' : '#6b7280'}">${d.status}</span></h3>
             <p>Ticket Price: <b>${d.ticketPrice ?? 10}</b> tokens | Sold: <b>${d.soldCount ?? 0}</b> / ${d.ticketTarget ?? 300}</p>
-            <p>Prizes: 1st <b>${d.prize1 ?? "-"}</b> | 2nd <b>${d.prize2 ?? "-"}</b> | 3rd <b>${d.prize3 ?? "-"}</b></p>
+            <div class="prizes">
+              <span class="prize-pill">Full House: <b>${d.prizeFullHouse ?? "-"}</b></span>
+              <span class="prize-pill">First Line: <b>${d.prizeFirstLine ?? "-"}</b></span>
+              <span class="prize-pill">Second Line: <b>${d.prizeSecondLine ?? "-"}</b></span>
+              <span class="prize-pill">Third Line: <b>${d.prizeThirdLine ?? "-"}</b></span>
+              <span class="prize-pill">Quick Five: <b>${d.prizeQuickFive ?? "-"}</b></span>
+            </div>
             ${d.status === 'active' ? '<p><a href="book-ticket.html">Book Ticket</a> | <a href="live-draw.html">Watch Live Draw</a></p>' : ''}
           </div>`;
       });
