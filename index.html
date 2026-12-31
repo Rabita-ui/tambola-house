@@ -15,65 +15,31 @@
     .prizes { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: 14px; }
     .prize-pill { background: #eff6ff; padding: 4px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
 
-    /* FLOATING SIDEBAR TELEGRAM LINKS */
-    .tg-sidebar {
-      position: fixed;
-      right: 14px;
-      top: 50%;
-      transform: translateY(-50%);
+    /* Telegram Buttons (matching original site button style) */
+    .telegram-links {
       display: flex;
-      flex-direction: column;
-      gap: 12px;
-      z-index: 999;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
     }
-    .tg-side-btn {
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    .tg-btn {
+      display: inline-block;
+      padding: 10px 16px;
+      background: #2563eb;
       color: #fff;
       text-decoration: none;
-      font-size: 24px;
-      box-shadow: 0 4px 12px rgba(0,0,0,.25);
-      transition: transform 0.15s ease;
-      position: relative;
-    }
-    .tg-side-btn:hover { transform: scale(1.1); }
-    .tg-service { background: #0088cc; }
-    .tg-group { background: #229ed9; }
-    .tg-side-btn span.tip {
-      display: none;
-      position: absolute;
-      right: 62px;
-      white-space: nowrap;
-      background: #111827;
-      color: #fff;
-      padding: 6px 10px;
       border-radius: 6px;
-      font-size: 12px;
-      font-family: system-ui, sans-serif;
+      font-weight: 500;
+      font-size: 14px;
+      text-align: center;
+      box-sizing: border-box;
     }
-    .tg-side-btn:hover span.tip { display: block; }
-    @media (max-width: 600px) {
-      .tg-sidebar { right: 8px; bottom: 16px; top: auto; transform: none; }
-      .tg-side-btn { width: 46px; height: 46px; font-size: 20px; }
-    }
+    .tg-btn:hover { background: #1d4ed8; }
+    .tg-btn.group-btn { background: #0b7a3e; }
+    .tg-btn.group-btn:hover { background: #09632f; }
   </style>
 </head>
 <body>
-
-  <!-- Floating Telegram Sidebar -->
-  <div class="tg-sidebar">
-    <a class="tg-side-btn tg-service" href="https://t.me/THJS1" target="_blank" rel="noopener" title="Customer Service">
-      💬<span class="tip">Customer Service</span>
-    </a>
-    <a class="tg-side-btn tg-group" href="https://t.me/+Ww5ish8HB5Y1Yzll" target="_blank" rel="noopener" title="Community Group">
-      👥<span class="tip">Join Housie Lovers Group</span>
-    </a>
-  </div>
-
   <header>
     <h1>🎲 Tambola House</h1>
     <nav>
@@ -86,6 +52,16 @@
       <a href="login.html" id="authLink">Login</a>
     </nav>
   </header>
+
+  <!-- Telegram Links -->
+  <div class="telegram-links">
+    <a class="tg-btn" href="https://t.me/THJS1" target="_blank" rel="noopener">
+      💬 Customer Service (Telegram)
+    </a>
+    <a class="tg-btn group-btn" href="https://t.me/+Ww5ish8HB5Y1Yzll" target="_blank" rel="noopener">
+      👥 Join Housie Lovers Group
+    </a>
+  </div>
 
   <div class="card">
     <h2>Draws</h2>
