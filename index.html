@@ -59,10 +59,8 @@
     }
     .apk-banner a:hover { background: #b45309; }
 
-    /* Referral box on home */
-    .ref-box { background: #f0fdf4; border: 1px solid #bbf7d0; padding: 16px; border-radius: 8px; margin-bottom: 20px; }
+    /* Referral code box on home */
     .ref-code-big { font-size: 24px; font-weight: bold; letter-spacing: 2px; color: #166534; margin: 8px 0; }
-    .ref-link-text { font-size: 13px; word-break: break-all; background: #fff; padding: 8px; border-radius: 6px; border: 1px solid #ddd; margin: 8px 0; }
     .ref-btn { padding: 8px 14px; background: #16a34a; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; margin-right: 8px; margin-top: 4px; }
     .ref-btn:hover { background: #15803d; }
     .ref-msg { font-weight: bold; color: #16a34a; margin-top: 6px; font-size: 13px; }
@@ -143,14 +141,12 @@
     <a href="https://drive.google.com/uc?export=download&id=1dKUUY83Vtm6yezJ_fTK6okFeT6sNJOz6" target="_blank" rel="noopener">⬇ Download APK</a>
   </div>
 
-  <!-- User's Referral Code & Link (visible when logged in) -->
+  <!-- User's Referral Code only (no referral link) -->
   <div class="card" id="refCard" style="display:none;">
-    <h3>🎁 Your Referral Code & Link</h3>
-    <p style="font-size:13px; color:#555;">Share this with friends. You earn 5% commission when they deposit tokens!</p>
-    <div>Code: <span class="ref-code-big" id="homeRefCode">...</span></div>
-    <button class="ref-btn" id="copyHomeCode">📋 Copy Code</button>
-    <div class="ref-link-text" id="homeRefLink">...</div>
-    <button class="ref-btn" id="copyHomeLink">🔗 Copy Referral Link</button>
+    <h3>🎁 Your Referral Code</h3>
+    <p style="font-size:13px; color:#555;">Share your referral code with friends. You earn 5% commission when they deposit tokens!</p>
+    <div>Your Code: <span class="ref-code-big" id="homeRefCode">...</span></div>
+    <button class="ref-btn" id="copyHomeCode">📋 Copy Referral Code</button>
     <div class="ref-msg" id="refCopyMsg"></div>
   </div>
 
@@ -204,15 +200,10 @@
           await setDoc(userRef, { referralCode: code }, { merge: true });
         }
 
-        const baseUrl = window.location.origin + window.location.pathname.replace(/index\.html$/, "");
-        const refLink = `${baseUrl}login.html?ref=${code}`;
-
         document.getElementById("homeRefCode").textContent = code;
-        document.getElementById("homeRefLink").textContent = refLink;
 
         const msgEl = document.getElementById("refCopyMsg");
         document.getElementById("copyHomeCode").onclick = () => copyText(code, msgEl, "Code");
-        document.getElementById("copyHomeLink").onclick = () => copyText(refLink, msgEl, "Link");
       } else {
         link.textContent = "Login";
         link.href = "login.html";
