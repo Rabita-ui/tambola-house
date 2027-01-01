@@ -7,26 +7,19 @@
   <style>
     body { font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: #f8f9fa; }
     header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 15px 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
-
     nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    nav a {
-      display: inline-block;
-      padding: 8px 14px;
-      background: #2563eb;
-      color: #fff;
-      text-decoration: none;
-      border-radius: 6px;
-      font-weight: 500;
-      font-size: 14px;
-      text-align: center;
+    nav a, nav button {
+      display: inline-block; padding: 8px 14px; background: #2563eb; color: #fff;
+      text-decoration: none; border-radius: 6px; font-weight: 500; font-size: 14px;
+      text-align: center; border: none; cursor: pointer;
     }
-    nav a:hover { background: #1d4ed8; }
-    nav a.admin-btn { background: #6b7280; }
-    nav a.admin-btn:hover { background: #4b5563; }
-    nav a.login-btn { background: #0b7a3e; }
-    nav a.login-btn:hover { background: #09632f; }
-    nav a.apk-btn { background: #d97706; }
-    nav a.apk-btn:hover { background: #b45309; }
+    nav a:hover, nav button:hover { background: #1d4ed8; }
+    nav .admin-btn { background: #6b7280; }
+    nav .admin-btn:hover { background: #4b5563; }
+    nav .login-btn { background: #0b7a3e; }
+    nav .login-btn:hover { background: #09632f; }
+    nav .apk-btn { background: #d97706; }
+    nav .apk-btn:hover { background: #b45309; }
 
     .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px; }
     .active-draw { border-left: 4px solid #16a34a; }
@@ -34,90 +27,38 @@
     .prizes { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: 14px; }
     .prize-pill { background: #eff6ff; padding: 4px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
 
-    /* APK Download Banner */
     .apk-banner {
-      background: #fffbeb;
-      border: 1px solid #fde047;
-      padding: 14px 18px;
-      border-radius: 8px;
-      margin-bottom: 20px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
+      background: #fffbeb; border: 1px solid #fde047; padding: 14px 18px;
+      border-radius: 8px; margin-bottom: 20px; display: flex;
+      justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
     }
-    .apk-banner a {
-      display: inline-block;
-      padding: 10px 18px;
-      background: #d97706;
-      color: #fff;
-      text-decoration: none;
-      border-radius: 6px;
-      font-weight: 600;
-      font-size: 14px;
+    .apk-banner a, .apk-banner button {
+      display: inline-block; padding: 10px 18px; background: #d97706; color: #fff;
+      text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 14px; border: none; cursor: pointer;
     }
-    .apk-banner a:hover { background: #b45309; }
+    .apk-banner a:hover, .apk-banner button:hover { background: #b45309; }
 
-    /* Referral code box on home */
     .ref-code-big { font-size: 24px; font-weight: bold; letter-spacing: 2px; color: #166534; margin: 8px 0; }
     .ref-btn { padding: 8px 14px; background: #16a34a; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; margin-right: 8px; margin-top: 4px; }
     .ref-btn:hover { background: #15803d; }
     .ref-msg { font-weight: bold; color: #16a34a; margin-top: 6px; font-size: 13px; }
 
-    /* Floating Telegram buttons */
-    .tg-floating {
-      position: fixed;
-      right: 16px;
-      top: 50%;
-      transform: translateY(-50%);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      z-index: 999;
-    }
-    .tg-float-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 12px 16px;
-      border-radius: 30px;
-      color: #fff;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 14px;
-      box-shadow: 0 4px 14px rgba(0,0,0,.2);
-      transition: transform 0.15s ease, opacity 0.15s ease;
-      white-space: nowrap;
-    }
+    .tg-floating { position: fixed; right: 16px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 12px; z-index: 999; }
+    .tg-float-btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 30px; color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.2); transition: transform 0.15s ease, opacity 0.15s ease; white-space: nowrap; }
     .tg-float-btn:hover { transform: translateX(-4px); opacity: 0.95; }
     .tg-service { background: #0088cc; }
     .tg-group { background: #229ed9; }
-
     @media (max-width: 600px) {
-      .tg-floating {
-        right: 10px;
-        bottom: 14px;
-        top: auto;
-        transform: none;
-      }
-      .tg-float-btn {
-        padding: 10px 14px;
-        font-size: 13px;
-      }
+      .tg-floating { right: 10px; bottom: 14px; top: auto; transform: none; }
+      .tg-float-btn { padding: 10px 14px; font-size: 13px; }
     }
   </style>
 </head>
 <body>
 
-  <!-- Floating Telegram Links -->
   <div class="tg-floating">
-    <a class="tg-float-btn tg-service" id="tgServiceBtn" href="tg://resolve?domain=THJS1">
-      💬 Customer Care
-    </a>
-    <a class="tg-float-btn tg-group" id="tgGroupBtn" href="tg://join?invite=Ww5ish8HB5Y1Yzll">
-      👥 Housie Lovers Group
-    </a>
+    <a class="tg-float-btn tg-service" id="tgServiceBtn" href="tg://resolve?domain=THJS1">💬 Customer Care</a>
+    <a class="tg-float-btn tg-group" id="tgGroupBtn" href="tg://join?invite=Ww5ish8HB5Y1Yzll">👥 Housie Lovers Group</a>
   </div>
 
   <header>
@@ -129,19 +70,19 @@
       <a href="referral.html">Referral</a>
       <a href="book-ticket.html">Book Ticket</a>
       <a href="live-draw.html">Live Draw</a>
-      <a href="https://drive.google.com/uc?export=download&id=1dKUUY83Vtm6yezJ_fTK6okFeT6sNJOz6" class="apk-btn" target="_blank" rel="noopener">📱 Download App (APK)</a>
+      <button class="apk-btn" onclick="shareApp()">📱 Share App</button>
       <a href="admin.html" class="admin-btn">Admin</a>
       <a href="login.html" id="authLink" class="login-btn">Login</a>
     </nav>
   </header>
 
-  <!-- APK Banner -->
   <div class="apk-banner">
-    <div><strong>📱 Tambola House Mobile App</strong><br>Download our Android APK for faster play & voice announcements.</div>
-    <a href="https://drive.google.com/uc?export=download&id=1dKUUY83Vtm6yezJ_fTK6okFeT6sNJOz6" target="_blank" rel="noopener">⬇ Download APK</a>
+    <div><strong>📱 Tambola House Mobile App</strong><br>Share the app download link with friends on WhatsApp, Telegram, Facebook and more.</div>
+    <div>
+      <button onclick="shareApp()">🔗 Share App Link</button>
+    </div>
   </div>
 
-  <!-- User's Referral Code only (no referral link) -->
   <div class="card" id="refCard" style="display:none;">
     <h3>🎁 Your Referral Code</h3>
     <p style="font-size:13px; color:#555;">Share your referral code with friends. You earn 5% commission when they deposit tokens!</p>
@@ -161,21 +102,12 @@
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
     function copyText(text, msgEl, label) {
-      const done = () => {
-        msgEl.textContent = label + " copied!";
-        setTimeout(() => msgEl.textContent = "", 2000);
-      };
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-      } else {
-        fallbackCopy(text, done);
-      }
+      const done = () => { msgEl.textContent = label + " copied!"; setTimeout(() => msgEl.textContent = "", 2000); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      else fallbackCopy(text, done);
     }
     function fallbackCopy(text, done) {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
+      const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
       try { document.execCommand("copy"); done(); } catch {}
       document.body.removeChild(ta);
     }
@@ -183,31 +115,19 @@
     onAuthStateChanged(auth, async (user) => {
       const link = document.getElementById("authLink");
       const refCard = document.getElementById("refCard");
-
       if (user) {
-        link.textContent = "Logout";
-        link.title = "Logout (" + user.email + ")";
-        link.href = "#";
-        link.onclick = (e) => { e.preventDefault(); auth.signOut(); };
-
+        link.textContent = "Logout"; link.title = "Logout (" + user.email + ")";
+        link.href = "#"; link.onclick = (e) => { e.preventDefault(); auth.signOut(); };
         refCard.style.display = "block";
         const userRef = doc(db, "users", user.uid);
         const snap = await getDoc(userRef);
         let code = snap.data()?.referralCode;
-
-        if (!code) {
-          code = user.uid.slice(0, 6).toUpperCase();
-          await setDoc(userRef, { referralCode: code }, { merge: true });
-        }
-
+        if (!code) { code = user.uid.slice(0, 6).toUpperCase(); await setDoc(userRef, { referralCode: code }, { merge: true }); }
         document.getElementById("homeRefCode").textContent = code;
-
         const msgEl = document.getElementById("refCopyMsg");
         document.getElementById("copyHomeCode").onclick = () => copyText(code, msgEl, "Code");
       } else {
-        link.textContent = "Login";
-        link.href = "login.html";
-        refCard.style.display = "none";
+        link.textContent = "Login"; link.href = "login.html"; refCard.style.display = "none";
       }
     });
 
@@ -215,47 +135,53 @@
     onSnapshot(drawsRef, (snap) => {
       const list = document.getElementById("drawsList");
       if (snap.empty) return list.textContent = "No draws yet.";
-
       let html = "";
       snap.forEach(docSnap => {
         const d = docSnap.data();
         const cls = d.status === "active" ? "active-draw" : "inactive-draw";
-        html += `
-          <div class="card ${cls}">
-            <h3>${docSnap.id} — Status: <span style="color:${d.status === 'active' ? '#16a34a' : '#6b7280'}">${d.status}</span></h3>
-            <p>Ticket Price: <b>${d.ticketPrice ?? 10}</b> tokens | Sold: <b>${d.soldCount ?? 0}</b> / ${d.ticketTarget ?? 300}</p>
-            <div class="prizes">
-              <span class="prize-pill">Full House: <b>${d.prizeFullHouse ?? "-"}</b></span>
-              <span class="prize-pill">First Line: <b>${d.prizeFirstLine ?? "-"}</b></span>
-              <span class="prize-pill">Second Line: <b>${d.prizeSecondLine ?? "-"}</b></span>
-              <span class="prize-pill">Third Line: <b>${d.prizeThirdLine ?? "-"}</b></span>
-              <span class="prize-pill">Quick Five: <b>${d.prizeQuickFive ?? "-"}</b></span>
-            </div>
-            ${d.status === 'active' ? '<p><a href="book-ticket.html">Book Ticket</a> | <a href="live-draw.html">Watch Live Draw</a></p>' : ''}
-          </div>`;
+        html += `<div class="card ${cls}">
+          <h3>${docSnap.id} — Status: <span style="color:${d.status === 'active' ? '#16a34a' : '#6b7280'}">${d.status}</span></h3>
+          <p>Ticket Price: <b>${d.ticketPrice ?? 10}</b> tokens | Sold: <b>${d.soldCount ?? 0}</b> / ${d.ticketTarget ?? 300}</p>
+          <div class="prizes">
+            <span class="prize-pill">Full House: <b>${d.prizeFullHouse ?? "-"}</b></span>
+            <span class="prize-pill">First Line: <b>${d.prizeFirstLine ?? "-"}</b></span>
+            <span class="prize-pill">Second Line: <b>${d.prizeSecondLine ?? "-"}</b></span>
+            <span class="prize-pill">Third Line: <b>${d.prizeThirdLine ?? "-"}</b></span>
+            <span class="prize-pill">Quick Five: <b>${d.prizeQuickFive ?? "-"}</b></span>
+          </div>
+          ${d.status === 'active' ? '<p><a href="book-ticket.html">Book Ticket</a> | <a href="live-draw.html">Watch Live Draw</a></p>' : ''}
+        </div>`;
       });
       list.innerHTML = html;
     });
 
     function openTelegramApp(appScheme, webFallback) {
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      if (isMobile) {
-        window.location.href = appScheme;
-        setTimeout(() => { window.location.href = webFallback; }, 1200);
-      } else {
-        window.location.href = appScheme;
-        setTimeout(() => { window.open(webFallback, "_blank"); }, 1200);
-      }
+      if (isMobile) { window.location.href = appScheme; setTimeout(() => { window.location.href = webFallback; }, 1200); }
+      else { window.location.href = appScheme; setTimeout(() => { window.open(webFallback, "_blank"); }, 1200); }
     }
+    document.getElementById("tgServiceBtn").onclick = (e) => { e.preventDefault(); openTelegramApp("tg://resolve?domain=THJS1", "https://t.me/THJS1"); };
+    document.getElementById("tgGroupBtn").onclick = (e) => { e.preventDefault(); openTelegramApp("tg://join?invite=Ww5ish8HB5Y1Yzll", "https://t.me/+Ww5ish8HB5Y1Yzll"); };
+  </script>
 
-    document.getElementById("tgServiceBtn").onclick = (e) => {
-      e.preventDefault();
-      openTelegramApp("tg://resolve?domain=THJS1", "https://t.me/THJS1");
-    };
-
-    document.getElementById("tgGroupBtn").onclick = (e) => {
-      e.preventDefault();
-      openTelegramApp("tg://join?invite=Ww5ish8HB5Y1Yzll", "https://t.me/+Ww5ish8HB5Y1Yzll");
+  <script>
+    window.shareApp = async function () {
+      const downloadUrl = "https://drive.google.com/uc?export=download&id=1dKUUY83Vtm6yezJ_fTK6okFeT6sNJOz6";
+      const shareData = {
+        title: "Tambola House - Android App",
+        text: "🎲 Play Tambola House! Download the app here:",
+        url: downloadUrl
+      };
+      if (navigator.share) {
+        try { await navigator.share(shareData); } catch (e) {}
+      } else {
+        try {
+          await navigator.clipboard.writeText(downloadUrl);
+          alert("App download link copied! Paste it on WhatsApp / Telegram / Facebook.");
+        } catch {
+          prompt("Copy this App link:", downloadUrl);
+        }
+      }
     };
   </script>
 </body>
